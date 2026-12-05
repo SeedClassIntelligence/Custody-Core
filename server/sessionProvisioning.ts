@@ -1,3 +1,4 @@
+import { evidenceVisibleTo } from './sessionObservation';
 import express from 'express';
 import type pg from 'pg';
 import { execFileSync } from 'node:child_process';
@@ -343,12 +344,11 @@ sessionProvisioningRouter.get('/:id/commits', requireScope('work-sessions:read')
   if (!UUID.test(req.params.id)) return res.status(404).json({ error: 'No such work session.' });
   try {
     const p = principalOf(res);
+    const vis = evidenceVisibleTo(p);
     const s = (
       await pool.query(
-        `SELECT s.id FROM work_session s JOIN project pr ON pr.id = s.project_id
-          WHERE s.id = $1 AND s.session_type = 'automated_work_session' AND pr.creator_id = $2
-            AND (s.requested_by_principal_id = $3 OR $4::boolean) AND ($5::uuid[] IS NULL OR s.project_id = ANY($5::uuid[]))`,
-        [req.params.id, p.creatorId, p.id, p.scopes.includes('work-sessions:approve'), p.allowedProjectIds]
+        `SELECT s.id FROM work_session s WHERE s.id = $6 AND ${vis.where}`,
+        [...vis.params, req.params.id]
       )
     ).rows[0];
     if (!s) return res.status(404).json({ error: 'No such work session.' });

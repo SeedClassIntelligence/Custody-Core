@@ -53,6 +53,7 @@ REVOKE UPDATE, DELETE, TRUNCATE ON TABLE contribution_attribution FROM custody_a
 REVOKE UPDATE, DELETE, TRUNCATE ON TABLE attestation FROM custody_app;
 REVOKE DELETE, TRUNCATE ON TABLE attestation_authority FROM custody_app;
 REVOKE DELETE, TRUNCATE ON TABLE attestation_submission_grant FROM custody_app;
+REVOKE DELETE, TRUNCATE ON TABLE session_observation_grant FROM custody_app;
 REVOKE DELETE, TRUNCATE ON TABLE promotion_request FROM custody_app;
 REVOKE DELETE, TRUNCATE ON TABLE webhook_endpoint FROM custody_app;
 REVOKE DELETE, TRUNCATE ON TABLE webhook_delivery FROM custody_app;

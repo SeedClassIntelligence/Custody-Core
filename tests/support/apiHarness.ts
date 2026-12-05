@@ -1,3 +1,4 @@
+import { observationGrantsRouter } from '../../server/sessionObservation';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import express from 'express';
@@ -51,6 +52,7 @@ export async function startHarness(): Promise<Harness> {
   api.use('/projects/:id/work-sessions', attestationCreatorRouter);
   api.use('/attestation-authorities', authoritiesRouter);
   api.use('/attestation-submission-grants', submissionGrantsRouter);
+  api.use('/session-observation-grants', observationGrantsRouter);
   api.use('/projects/:id/work-sessions', promotionCreatorRouter);
   api.use('/projects/:id/promotions', promotionDecisionRouter);
   api.use('/webhook-endpoints', webhookEndpointsRouter);

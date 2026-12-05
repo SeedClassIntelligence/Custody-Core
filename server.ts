@@ -1,3 +1,4 @@
+import { observationGrantsRouter } from './server/sessionObservation';
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -127,6 +128,7 @@ const apiRouter = express.Router();
   apiRouter.use('/projects/:id/work-sessions', attestationCreatorRouter);
   apiRouter.use('/attestation-authorities', authoritiesRouter);
   apiRouter.use('/attestation-submission-grants', submissionGrantsRouter);
+  apiRouter.use('/session-observation-grants', observationGrantsRouter);
   apiRouter.use('/projects/:id/work-sessions', promotionCreatorRouter);
   apiRouter.use('/projects/:id/promotions', promotionDecisionRouter);
   apiRouter.use('/webhook-endpoints', webhookEndpointsRouter);

@@ -6,6 +6,11 @@ import { promisify } from 'node:util';
 import { findScanner, type Scanner } from './gateway/scanner';
 
 const run = promisify(execFile);
+// Bound scanner subprocesses separately from the database's per-principal admission limit.
+const MAX_ACTIVE_SCANS = 4;
+const MAX_WAITING_SCANS = 64;
+let activeScans = 0;
+const waitingScans: Array<() => void> = [];
 
 /**
  * Scans text for secrets with the same scanner the git gateway uses (gitleaks), before the text is written into a
@@ -23,6 +28,22 @@ export type TextScan =
 
 export async function scanTextForSecrets(text: string, scanner: Scanner | null = findScanner()): Promise<TextScan> {
   if (!scanner) return { status: 'unavailable' };
+  if (activeScans < MAX_ACTIVE_SCANS) {
+    activeScans++;
+  } else {
+    if (waitingScans.length >= MAX_WAITING_SCANS) return { status: 'unavailable' };
+    await new Promise<void>(resolve => waitingScans.push(resolve));
+  }
+  try {
+    return await runTextScan(text, scanner);
+  } finally {
+    const next = waitingScans.shift();
+    if (next) next(); // Transfer the occupied slot directly to the next request.
+    else activeScans--;
+  }
+}
+
+async function runTextScan(text: string, scanner: Scanner): Promise<TextScan> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'custody-textscan-'));
   try {
     fs.writeFileSync(path.join(dir, 'request.json'), text, { mode: 0o600 });

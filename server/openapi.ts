@@ -132,6 +132,7 @@ const attestationView = obj(
 );
 
 const schemas: J = {
+  ObservationGrant: obj({ id: ref('Uuid'), principal_id: ref('Uuid'), work_session_id: ref('Uuid'), project_id: ref('Uuid'), repository_id: ref('Uuid'), requester_id: ref('Uuid'), created_at: ref('Timestamp'), expires_at: ref('Timestamp'), revoked_at: nullable(ref('Timestamp')) }, ['id','principal_id','work_session_id','project_id','repository_id','requester_id','created_at','expires_at','revoked_at']),
   Uuid: str({ format: 'uuid' }),
   Sha1: str({ pattern: '^[0-9a-f]{40}$', description: 'A full 40-character lowercase commit id.' }),
   Sha256: str({ pattern: '^[0-9a-f]{64}$' }),
@@ -354,6 +355,16 @@ const paths: J = {
       requestBody: jsonBody(ref('SubmissionGrantRequest')), responses: { '201': ok('Granted.', obj({ grant: ref('SubmissionGrant') })), ...errors('BadRequest', 'Unauthorized', 'NotFound', 'Conflict', 'Unprocessable') }
     })
   },
+  '/api/v1/session-observation-grants': {
+    get: op('listObservationGrants', 'Your latest 100 exact-session evidence grants.', ['Owner'], OWNER, { responses: { '200': ok('Grants.', obj({ grants: arr(ref('ObservationGrant')) })), ...errors('Unauthorized') } }),
+    post: op('createObservationGrant', 'Authorize a separate observer to read one session and its accepted commits until expiry.', ['Owner'], OWNER, {
+      requestBody: jsonBody(obj({ principal_id: ref('Uuid'), work_session_id: ref('Uuid'), expires_at: ref('Timestamp') }, ['principal_id','work_session_id','expires_at'])),
+      responses: { '201': ok('Granted.', obj({ grant: ref('ObservationGrant') })), ...errors('BadRequest','Unauthorized','NotFound','Unprocessable') }
+    })
+  },
+  '/api/v1/session-observation-grants/{id}/revoke': {
+    post: op('revokeObservationGrant', 'Irreversibly revoke an observation grant.', ['Owner'], OWNER, { parameters: [pathParam('id','The grant.')], responses: { '200': ok('Revoked.', obj({ grant: ref('ObservationGrant') })), ...errors('Unauthorized','NotFound') } })
+  },
   '/api/v1/attestation-submission-grants/{id}/revoke': {
     post: op('revokeSubmissionGrant', 'Revoke a grant (final).', ['Owner'], OWNER, { parameters: [pathParam('id', 'The grant.')], responses: { '200': ok('Revoked.', obj({ grant: ref('SubmissionGrant') })), ...errors('Unauthorized', 'NotFound') } })
   },
@@ -384,7 +395,10 @@ export const openApiDocument: J = {
     title: 'Custody Core integration API',
     version: '1.0.0',
     summary: 'Let an outside platform request, work on, evidence and promote code under the creator\'s control.',
-    'x-custody-contracts': { [SUBMISSION_CONTRACT.name]: { version: SUBMISSION_CONTRACT.version, scope: 'attestations:submit', route: 'POST /api/v2/work-sessions/{id}/attestations', claim: ATTRIBUTION_CLAIM, document: 'docs/contracts/commit-attribution-submission.v1.md' } },
+    'x-custody-contracts': {
+      [SUBMISSION_CONTRACT.name]: { version: SUBMISSION_CONTRACT.version, scope: 'attestations:submit', route: 'POST /api/v2/work-sessions/{id}/attestations', claim: ATTRIBUTION_CLAIM, document: 'docs/contracts/commit-attribution-submission.v1.md' },
+      'session-evidence-observation': { version: '1', scopes: ['work-sessions:read','work-sessions:observe'], routes: ['GET /api/v2/work-sessions/{id}','GET /api/v2/work-sessions/{id}/commits'], grant: 'creator-managed exact-session grant; same owner, project, repository and requester; mandatory expiry; irreversible revocation', document: 'docs/contracts/session-evidence-observation.v1.md' }
+    },
     description: [
       'Machine callers sign in with a **client assertion**: a short-lived JWT signed with a key registered for their principal (EdDSA or ES256), sent as `Authorization: Bearer <jwt>` on every request. Claims: `iss` = `sub` = the principal id, `aud` = `custody-core`, `iat`, `exp` (at most 300 seconds after `iat`), a unique `jti`; header: `alg`, `kid` (the key id). What a caller may do comes from its principal\'s recorded scopes, never from the token.',
       'Owners use the `/api/v1` routes listed here with their signed-in session (a login with the authenticator code step). Approval and promotion decisions are only ever made there, by a person.',

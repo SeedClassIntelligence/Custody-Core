@@ -1,4 +1,5 @@
 import express from 'express';
+import { evidenceVisibleTo } from './sessionObservation';
 import type pg from 'pg';
 import crypto from 'node:crypto';
 import { getDbPool, insertEvent } from './db';
@@ -595,7 +596,7 @@ workSessionsV2Router.get('/:id', requireScope('work-sessions:read'), async (req,
   if (!pool) return;
   try {
     if (!UUID.test(req.params.id)) return res.status(404).json({ error: 'No such work session.' });
-    const vis = visibleTo(principalOf(res));
+    const vis = evidenceVisibleTo(principalOf(res));
     const row = (await pool.query(`${SELECT_SESSION} WHERE s.id = $${vis.params.length + 1} AND ${vis.where}`, [...vis.params, req.params.id])).rows[0];
     if (!row) return res.status(404).json({ error: 'No such work session.' });
     res.json({ work_session: sessionView(row) });

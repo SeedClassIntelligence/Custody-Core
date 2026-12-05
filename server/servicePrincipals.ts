@@ -14,6 +14,7 @@ import type pg from 'pg';
 export const EXECUTION_SCOPES = [
   'work-sessions:request',
   'work-sessions:read',
+  'work-sessions:observe',
   'work-sessions:close-own',
   'evidence:submit',
   'repositories:push-session',
