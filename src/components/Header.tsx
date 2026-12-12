@@ -19,6 +19,18 @@ import {
 } from 'lucide-react';
 import { RoleMode, Connection } from '../types/custody';
 import type { GitHubStatus } from '../utils/api';
+import { visibleNav, useSimpleView } from '../navigation';
+
+const NAV_ICONS: Record<string, React.ReactNode> = {
+  workspace: <Terminal className="w-3.5 h-3.5" />,
+  agents: <Bot className="w-3.5 h-3.5 text-indigo-400" />,
+  history: <HistoryIcon className="w-3.5 h-3.5 text-indigo-400" />,
+  sessions: <GitPullRequest className="w-3.5 h-3.5 text-indigo-400" />,
+  integrations: <Plug className="w-3.5 h-3.5 text-indigo-400" />,
+  activity: <Activity className="w-3.5 h-3.5 text-emerald-400" />,
+  backup: <HardDrive className="w-3.5 h-3.5 text-cyan-400" />,
+  acceptance: <FileCheck className="w-3.5 h-3.5 text-amber-400" />
+};
 
 interface HeaderProps {
   currentTab: string;
@@ -51,6 +63,7 @@ export const Header: React.FC<HeaderProps> = ({
   waitingSessions = 0,
   onShare
 }) => {
+  const [simple, setSimple] = useSimpleView();
   const [dbStatus, setDbStatus] = useState<'checking' | 'connected' | 'not_connected'>('checking');
 
   useEffect(() => {
@@ -77,20 +90,28 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center gap-2">
           <span className={`flex h-2 w-2 rounded-full ${dbStatus === 'connected' ? 'bg-emerald-400' : dbStatus === 'checking' ? 'bg-zinc-500' : 'bg-amber-400'}`} />
           <span className="font-mono text-zinc-400">Custody Core</span>
-          <span className="text-zinc-600">|</span>
-          <span className="text-zinc-300">Phase 1: Custody Core</span>
+          {!simple && (
+            <>
+              <span className="text-zinc-600">|</span>
+              <span className="text-zinc-300">Phase 1: Custody Core</span>
+            </>
+          )}
         </div>
 
         <div className="flex items-center gap-3 text-[11px] text-zinc-400">
-          <div className="flex items-center gap-1.5">
-            <Database className="w-3 h-3 text-emerald-400" />
-            <span>Database: {dbStatus === 'connected' ? (
-              <strong className="text-emerald-400">PostgreSQL Connected</strong>
-            ) : (
-              <span className="text-amber-400 font-medium">Not connected yet (Set DATABASE_URL)</span>
-            )}</span>
-          </div>
-          <span className="text-zinc-700">•</span>
+          {!simple && (
+            <>
+              <div className="flex items-center gap-1.5">
+                <Database className="w-3 h-3 text-emerald-400" />
+                <span>Database: {dbStatus === 'connected' ? (
+                  <strong className="text-emerald-400">PostgreSQL Connected</strong>
+                ) : (
+                  <span className="text-amber-400 font-medium">Not connected yet (Set DATABASE_URL)</span>
+                )}</span>
+              </div>
+              <span className="text-zinc-700">•</span>
+            </>
+          )}
           <div className="flex items-center gap-1.5">
             <FolderLock className="w-3 h-3 text-zinc-400" />
             <span>GitHub: {github?.connected ? (
@@ -103,15 +124,19 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}</span>
           </div>
-          <span className="text-zinc-700">•</span>
-          <div className="flex items-center gap-1.5">
-            <HardDrive className="w-3 h-3 text-zinc-400" />
-            <span>Backup Storage: {s3Conn ? (
-              <strong className="text-zinc-200">Connected</strong>
-            ) : (
-              <span className="text-zinc-500">Not connected yet</span>
-            )}</span>
-          </div>
+          {!simple && (
+            <>
+              <span className="text-zinc-700">•</span>
+              <div className="flex items-center gap-1.5">
+                <HardDrive className="w-3 h-3 text-zinc-400" />
+                <span>Backup Storage: {s3Conn ? (
+                  <strong className="text-zinc-200">Connected</strong>
+                ) : (
+                  <span className="text-zinc-500">Not connected yet</span>
+                )}</span>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -125,125 +150,44 @@ export const Header: React.FC<HeaderProps> = ({
             <div>
               <div className="text-base font-bold tracking-tight text-white flex items-center gap-2">
                 Custody Core
-                <span className="text-[10px] font-mono uppercase tracking-widest bg-zinc-800 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-700">
-                  Phase 1
-                </span>
+                {!simple && (
+                  <span className="text-[10px] font-mono uppercase tracking-widest bg-zinc-800 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-700">
+                    Phase 1
+                  </span>
+                )}
               </div>
               <p className="text-[11px] text-zinc-400 leading-none">Creator-Owned Code Custody & Git Gateway</p>
             </div>
           </div>
 
           {/* Primary View Switcher */}
-          <nav className="hidden md:flex items-center gap-1 bg-zinc-900/90 p-1 rounded-lg border border-zinc-800 text-xs">
-            <button
-              onClick={() => {
-                onSelectRoleMode('creator');
-                onSelectTab('dashboard');
-              }}
-              className={`px-3 py-1.5 rounded-md font-medium transition-all ${
-                currentTab === 'dashboard'
-                  ? 'bg-zinc-800 text-white shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              Project Home
-            </button>
-            <button
-              onClick={() => {
-                onSelectRoleMode('developer');
-                onSelectTab('workspace');
-              }}
-              className={`px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1.5 ${
-                currentTab === 'workspace'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <Terminal className="w-3.5 h-3.5" />
-              My Doors (developer)
-            </button>
-            <button
-              onClick={() => onSelectTab('agents')}
-              className={`px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1.5 ${
-                currentTab === 'agents'
-                  ? 'bg-zinc-800 text-white shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <Bot className="w-3.5 h-3.5 text-indigo-400" />
-              Agents
-            </button>
-            <button
-              onClick={() => onSelectTab('history')}
-              className={`px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1.5 ${
-                currentTab === 'history'
-                  ? 'bg-zinc-800 text-white shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <HistoryIcon className="w-3.5 h-3.5 text-indigo-400" />
-              History
-            </button>
-            <button
-              onClick={() => onSelectTab('sessions')}
-              className={`px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1.5 ${
-                currentTab === 'sessions'
-                  ? 'bg-zinc-800 text-white shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <GitPullRequest className="w-3.5 h-3.5 text-indigo-400" />
-              Work Sessions
-              {waitingSessions > 0 && (
-                <span className="bg-amber-500 text-zinc-950 text-[10px] font-bold rounded-full px-1.5" aria-label={`${waitingSessions} waiting for approval`}>
-                  {waitingSessions}
-                </span>
-              )}
-            </button>
-            <button
-              onClick={() => onSelectTab('integrations')}
-              className={`px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1.5 ${
-                currentTab === 'integrations'
-                  ? 'bg-zinc-800 text-white shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <Plug className="w-3.5 h-3.5 text-indigo-400" />
-              Integrations
-            </button>
-            <button
-              onClick={() => onSelectTab('activity')}
-              className={`px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1.5 ${
-                currentTab === 'activity'
-                  ? 'bg-zinc-800 text-white shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <Activity className="w-3.5 h-3.5 text-emerald-400" />
-              Event Chain & Verification (Server)
-            </button>
-            <button
-              onClick={() => onSelectTab('backup')}
-              className={`px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1.5 ${
-                currentTab === 'backup'
-                  ? 'bg-zinc-800 text-white shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <HardDrive className="w-3.5 h-3.5 text-cyan-400" />
-              Mirror & Export
-            </button>
-            <button
-              onClick={() => onSelectTab('acceptance')}
-              className={`px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1.5 ${
-                currentTab === 'acceptance'
-                  ? 'bg-zinc-800 text-white shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <FileCheck className="w-3.5 h-3.5 text-amber-400" />
-              Demo Scenarios (Spec Ref)
-            </button>
+          <nav aria-label="Main" className="hidden md:flex items-center gap-1 bg-zinc-900/90 p-1 rounded-lg border border-zinc-800 text-xs">
+            {visibleNav(simple, currentTab).map((item) => {
+              const active = currentTab === item.id;
+              const dev = item.id === 'workspace';
+              return (
+                <button
+                  key={item.id}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => {
+                    if (item.id === 'dashboard') onSelectRoleMode('creator');
+                    if (dev) onSelectRoleMode('developer');
+                    onSelectTab(item.id);
+                  }}
+                  className={`px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1.5 ${
+                    active ? (dev ? 'bg-indigo-600 text-white shadow-sm' : 'bg-zinc-800 text-white shadow-sm') : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {NAV_ICONS[item.id]}
+                  {item.text}
+                  {item.id === 'sessions' && waitingSessions > 0 && (
+                    <span className="bg-amber-500 text-zinc-950 text-[10px] font-bold rounded-full px-1.5" aria-label={`${waitingSessions} waiting for approval`}>
+                      {waitingSessions}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </nav>
         </div>
 
@@ -258,6 +202,14 @@ export const Header: React.FC<HeaderProps> = ({
               Share
             </button>
           )}
+          <button
+            onClick={() => setSimple(!simple)}
+            aria-pressed={!simple}
+            title={simple ? 'Show every tool, including the record, exports and integrations' : 'Show only what most people need'}
+            className="hidden sm:inline-flex items-center text-xs text-zinc-400 hover:text-zinc-200 px-2 py-1.5 rounded-lg"
+          >
+            {simple ? 'All tools' : 'Simple view'}
+          </button>
           <button
             onClick={onOpenSetup}
             className="hidden sm:inline-flex items-center gap-1.5 text-xs text-zinc-300 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 px-3 py-1.5 rounded-lg transition-colors font-medium"
