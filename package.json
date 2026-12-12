@@ -14,6 +14,7 @@
     "lint": "tsc --noEmit",
     "test:db": "tsx scripts/test-db.ts",
     "browser-check": "tsx scripts/browser-check.ts",
+    "layout:check": "tsx scripts/layout-check.ts",
     "demo": "tsx scripts/demo.ts",
     "principal": "tsx scripts/principal.ts",
     "bench:view": "tsx scripts/bench-view.ts",

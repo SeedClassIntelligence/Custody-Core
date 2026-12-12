@@ -84,9 +84,9 @@ export const Header: React.FC<HeaderProps> = ({
   const s3Conn = connections.find(c => (c.kind === 'storage_s3' || c.kind === 'storage_drive') && c.status === 'connected');
 
   return (
-    <header className="border-b border-zinc-800 bg-zinc-950 text-zinc-100 sticky top-0 z-40 backdrop-blur-md bg-opacity-95">
+    <header className="border-b border-zinc-800 bg-zinc-950 text-zinc-100 lg:sticky lg:top-0 z-40 backdrop-blur-md bg-opacity-95">
       {/* Top Banner: Real Service Status */}
-      <div className="bg-gradient-to-r from-zinc-900 via-zinc-900 to-zinc-950 px-4 py-1.5 border-b border-zinc-800/80 flex items-center justify-between text-xs">
+      <div className="bg-gradient-to-r from-zinc-900 via-zinc-900 to-zinc-950 px-4 py-1.5 border-b border-zinc-800/80 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
         <div className="flex items-center gap-2">
           <span className={`flex h-2 w-2 rounded-full ${dbStatus === 'connected' ? 'bg-emerald-400' : dbStatus === 'checking' ? 'bg-zinc-500' : 'bg-amber-400'}`} />
           <span className="font-mono text-zinc-400">Custody Core</span>
@@ -98,7 +98,7 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-3 text-[11px] text-zinc-400">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-400">
           {!simple && (
             <>
               <div className="flex items-center gap-1.5">
@@ -141,13 +141,12 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Main Navigation Bar */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-        <div className="flex items-center gap-6">
-          <div className="flex items-center gap-2.5 cursor-pointer" onClick={() => onSelectTab('dashboard')}>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex items-center gap-2.5 cursor-pointer shrink-0" onClick={() => onSelectTab('dashboard')}>
             <div className="h-9 w-9 rounded-lg bg-gradient-to-br from-indigo-500 to-indigo-700 flex items-center justify-center shadow-lg shadow-indigo-500/20 border border-indigo-400/30">
               <Shield className="w-5 h-5 text-white" />
             </div>
-            <div>
+            <div className="hidden sm:block">
               <div className="text-base font-bold tracking-tight text-white flex items-center gap-2">
                 Custody Core
                 {!simple && (
@@ -156,12 +155,12 @@ export const Header: React.FC<HeaderProps> = ({
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-zinc-400 leading-none">Creator-Owned Code Custody & Git Gateway</p>
+              <p className="hidden lg:block text-[11px] text-zinc-400 leading-none">Creator-Owned Code Custody & Git Gateway</p>
             </div>
           </div>
 
           {/* Primary View Switcher */}
-          <nav aria-label="Main" className="hidden md:flex items-center gap-1 bg-zinc-900/90 p-1 rounded-lg border border-zinc-800 text-xs">
+          <nav aria-label="Main" className="order-last w-full min-w-0 flex items-center gap-1 overflow-x-auto bg-zinc-900/90 p-1 rounded-lg border border-zinc-800 text-xs">
             {visibleNav(simple, currentTab).map((item) => {
               const active = currentTab === item.id;
               const dev = item.id === 'workspace';
@@ -174,7 +173,7 @@ export const Header: React.FC<HeaderProps> = ({
                     if (dev) onSelectRoleMode('developer');
                     onSelectTab(item.id);
                   }}
-                  className={`px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1.5 ${
+                  className={`px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                     active ? (dev ? 'bg-indigo-600 text-white shadow-sm' : 'bg-zinc-800 text-white shadow-sm') : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
@@ -189,10 +188,9 @@ export const Header: React.FC<HeaderProps> = ({
               );
             })}
           </nav>
-        </div>
 
         {/* Right Action Tools */}
-        <div className="flex items-center gap-3">
+        <div className="ml-auto flex items-center gap-2 sm:gap-3 shrink-0">
           {onShare && (
             <button
               onClick={onShare}
@@ -206,20 +204,20 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={() => setSimple(!simple)}
             aria-pressed={!simple}
             title={simple ? 'Show every tool, including the record, exports and integrations' : 'Show only what most people need'}
-            className="hidden sm:inline-flex items-center text-xs text-zinc-400 hover:text-zinc-200 px-2 py-1.5 rounded-lg"
+            className="inline-flex items-center whitespace-nowrap text-xs text-zinc-400 hover:text-zinc-200 px-2 py-1.5 rounded-lg"
           >
             {simple ? 'All tools' : 'Simple view'}
           </button>
           <button
             onClick={onOpenSetup}
-            className="hidden sm:inline-flex items-center gap-1.5 text-xs text-zinc-300 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 px-3 py-1.5 rounded-lg transition-colors font-medium"
+            className="hidden md:inline-flex items-center gap-1.5 text-xs text-zinc-300 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 px-3 py-1.5 rounded-lg transition-colors font-medium"
             title="Setup guide for Supabase, GitHub App, and Storage"
           >
             <Sparkles className="w-3.5 h-3.5 text-amber-400" />
             Setup Guide
           </button>
 
-          <span className="hidden md:inline text-xs text-zinc-400 max-w-[14rem] truncate" title={userEmail}>
+          <span className="hidden lg:inline text-xs text-zinc-400 max-w-[14rem] truncate" title={userEmail}>
             {userEmail}
           </span>
           <button

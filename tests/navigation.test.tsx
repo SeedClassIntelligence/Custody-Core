@@ -97,6 +97,13 @@ describe('the header', () => {
     expect(p.onSelectTab).toHaveBeenCalledWith('workspace');
   });
 
+  it('keeps the tab bar on small screens: always shown, on its own row, scrolling sideways rather than widening the page', () => {
+    render(<Header {...props()} />);
+    const classes = screen.getByRole('navigation', { name: 'Main' }).className.split(/\s+/);
+    expect(classes).not.toContain('hidden'); // it used to be hidden below the md breakpoint, so phones had no tabs at all
+    expect(classes).toEqual(expect.arrayContaining(['w-full', 'overflow-x-auto', 'min-w-0']));
+  });
+
   it('has the Share button when there is a project, and not otherwise', async () => {
     const user = userEvent.setup();
     const onShare = vi.fn();

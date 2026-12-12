@@ -19,7 +19,11 @@ The bar starts in **Simple view**: *Project*, *Shared with me*, *Agents*, *Histo
 
 **All tools** (button at the right of the bar) adds *Integrations*, the *Event Chain & Verification* record, *Mirror & Export* and the demo scenarios, with their full names. Nothing is removed in Simple view: every tab still works, links that lead to one still open it, and the tab you are on always stays visible in the bar. The choice is remembered in that browser only.
 
-Not done yet: the bar is not shown on narrow phone screens.
+### Phones and tablets
+
+The tab bar is its own row under the logo and the buttons, on every screen size. On a phone it scrolls sideways when the tabs do not fit (the page itself never does), the header is not pinned to the top (three rows would take a fifth of the screen), and the less important buttons (Setup Guide, your email) appear only when there is room.
+
+`npm run layout:check` looks at the real screens in a real browser at 375, 768 and 1280 px wide, in Simple view and All tools, and fails if the page scrolls sideways, something sticks out past the right edge, the tab bar is missing, or the page throws. It uses canned data (`scripts/layout-harness`), so it needs no login or database, but it does need Chromium (CI has none, so it is run by hand; set `CHROMIUM_PATH` if Playwright's own download is not installed). Screenshots go to `layout-check-output/`.
 
 ## Not on the screens
 
