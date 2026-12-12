@@ -1,0 +1,37 @@
+// Stand-in for src/auth/supabase: canned answers, so the real screens can be looked at in a real browser without a login.
+const C = (n: number) => String(n).repeat(40).slice(0, 40);
+const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+const PROJECT = '11111111-1111-4111-8111-111111111111';
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+export const supabase = null;
+export async function authFetch(input: string): Promise<Response> {
+  const path = new URL(input, 'http://x').pathname;
+  if (path.endsWith('/history')) {
+    return json({
+      repository: { id: 'r1', full_name: 'acme-corporation/a-really-long-repository-name-for-the-marketing-website' }, branch: 'main', head: C(1), has_more: true, in_flight: { sessions: 1, doors: 2 },
+      versions: [
+        { commit: C(1), short: 'aaaaaaa', summary: 'Restore version bbbbbbb', author: 'Olivia Owner', at: ago(1), is_current: true, restored_from: C(2), session_id: null },
+        { commit: C(2), short: 'bbbbbbb', summary: 'Rewrite the checkout flow so that customers can pay with several different payment methods at the same time', author: 'Alexandra Montgomery-Featherstonehaugh', at: ago(30), is_current: false, restored_from: null, session_id: 's' },
+        { commit: C(3), short: 'ccccccc', summary: 'Fix typo', author: 'Alice', at: ago(200), is_current: false, restored_from: null, session_id: null }
+      ]
+    });
+  }
+  if (/history\/[0-9a-f]{40}$/.test(path)) return json({ commit: C(2), message: 'm', total_files: 2, files: [{ change: 'changed', path: 'src/components/checkout/PaymentMethodSelector.tsx' }, { change: 'removed', path: 'a-very-long-file-name-that-keeps-going-and-going-without-any-spaces-at-all.html' }] });
+  if (path === '/api/v1/agents') {
+    return json({ agents: [
+      { id: 'a1', name: 'Claude Code for a Project With a Rather Long Name', kind: 'claude-code', status: 'active', access: 'propose', project_ids: [PROJECT], created_at: ago(100), last_seen_at: ago(3), key_fingerprint: 'f'.repeat(64) },
+      { id: 'a2', name: 'Cursor', kind: 'cursor', status: 'suspended', access: 'look_only', project_ids: [PROJECT], created_at: ago(100), last_seen_at: null, key_fingerprint: 'f'.repeat(64) }
+    ] });
+  }
+  if (path.endsWith('/work-sessions')) {
+    return json({ work_sessions: [{ id: 's1', project_id: PROJECT, session_type: 'automated_work_session', status: 'requested', objective: 'Add a long descriptive objective to see how it wraps on a narrow screen without breaking the layout of the page', executor: { type: 'ai_assistant', display_name: 'Engine', model: 'model-with-a-long-name' }, access: { repository: 'read_and_push', allowed_read_paths: ['src/**'], allowed_write_paths: ['src/lib/very/deep/path/**'], prohibited_paths: ['.env'] }, evidence_requirements: [], created_at: ago(2) }] });
+  }
+  if (/\/work-sessions\/[^/]+\/(evidence|attribution|attestations|promotions)$/.test(path)) return json({ evaluation: { ready: false, commit: null, requirements: [] }, submissions: [], contributions: [], attestations: [], promotions: [] });
+  if (path === '/api/v1/webhook-endpoints') return json({ endpoints: [{ id: 'w1', name: 'CI', url: 'https://example.com/a/very/long/webhook/path/that/goes/on/and/on/and/on/forever', events: ['promotion.*', 'work_session.*'], status: 'active', deliveries: { pending: 0, delivered: 3, dead: 0 } }] });
+  if (path === '/api/v1/attestation-authorities') return json({ authorities: [] });
+  return json({});
+}
+export async function getAccessToken() {
+  return null;
+}

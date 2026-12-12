@@ -172,7 +172,7 @@ export const HistoryView: React.FC<{ project: Project }> = ({ project }) => {
       {project.repositories.length > 1 && (
         <label className="block text-xs text-zinc-400">
           Showing
-          <select value={repoId} onChange={(e) => setRepoId(e.target.value)} className="ml-2 bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-zinc-200">
+          <select value={repoId} onChange={(e) => setRepoId(e.target.value)} className="mt-1 sm:mt-0 sm:ml-2 block sm:inline-block w-full sm:w-auto max-w-full bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-zinc-200">
             {project.repositories.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.full_name}
