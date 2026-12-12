@@ -12,7 +12,9 @@ import {
   Sparkles,
   Database,
   GitPullRequest,
-  Plug
+  Plug,
+  Share2,
+  History as HistoryIcon
 } from 'lucide-react';
 import { RoleMode, Connection } from '../types/custody';
 import type { GitHubStatus } from '../utils/api';
@@ -30,6 +32,8 @@ interface HeaderProps {
   onSignOut: () => void;
   /** Automated sessions waiting for the owner's approval. */
   waitingSessions?: number;
+  /** Opens the Share dialog; the button shows only when there is a project to share. */
+  onShare?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -43,7 +47,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenSetup,
   userEmail,
   onSignOut,
-  waitingSessions = 0
+  waitingSessions = 0,
+  onShare
 }) => {
   const [dbStatus, setDbStatus] = useState<'checking' | 'connected' | 'not_connected'>('checking');
 
@@ -157,6 +162,17 @@ export const Header: React.FC<HeaderProps> = ({
               My Doors (developer)
             </button>
             <button
+              onClick={() => onSelectTab('history')}
+              className={`px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1.5 ${
+                currentTab === 'history'
+                  ? 'bg-zinc-800 text-white shadow-sm'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <HistoryIcon className="w-3.5 h-3.5 text-indigo-400" />
+              History
+            </button>
+            <button
               onClick={() => onSelectTab('sessions')}
               className={`px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1.5 ${
                 currentTab === 'sessions'
@@ -221,6 +237,15 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Right Action Tools */}
         <div className="flex items-center gap-3">
+          {onShare && (
+            <button
+              onClick={onShare}
+              className="inline-flex items-center gap-1.5 text-xs text-white bg-indigo-600 hover:bg-indigo-500 px-3.5 py-1.5 rounded-lg transition-colors font-semibold"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              Share
+            </button>
+          )}
           <button
             onClick={onOpenSetup}
             className="hidden sm:inline-flex items-center gap-1.5 text-xs text-zinc-300 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 px-3 py-1.5 rounded-lg transition-colors font-medium"

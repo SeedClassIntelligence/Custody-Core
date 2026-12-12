@@ -22,6 +22,8 @@ import { DeveloperDoorsView } from './components/DeveloperDoorsView';
 import { ActivityLogView } from './components/ActivityLogView';
 import { MirrorBackupView } from './components/MirrorBackupView';
 import { SessionsView } from './components/SessionsView';
+import { HistoryView } from './components/HistoryView';
+import { ShareModal } from './components/ShareModal';
 import { IntegrationsView } from './components/IntegrationsView';
 import { fetchWorkSessions } from './utils/integrationApi';
 import { AcceptanceSuiteView } from './components/AcceptanceSuiteView';
@@ -98,6 +100,7 @@ function Workspace({ auth }: { auth: AuthInfo }) {
   const [isClaimOpen, setIsClaimOpen] = useState(false);
   const [claimRepoInitial, setClaimRepoInitial] = useState<string | null>(null);
   const [isOpenDoorOpen, setIsOpenDoorOpen] = useState(false);
+  const [isShareOpen, setIsShareOpen] = useState(false);
 
   // Everything shown comes from the server. The browser keeps no copy.
   useEffect(() => {
@@ -279,6 +282,7 @@ function Workspace({ auth }: { auth: AuthInfo }) {
         currentTab={currentTab}
         onSelectTab={setCurrentTab}
         waitingSessions={waitingSessions}
+        onShare={activeProject ? () => setIsShareOpen(true) : undefined}
         roleMode={roleMode}
         onSelectRoleMode={setRoleMode}
         connections={state.connections}
@@ -370,6 +374,16 @@ function Workspace({ auth }: { auth: AuthInfo }) {
           />
         )}
 
+        {currentTab === 'history' &&
+          (activeProject ? (
+            <HistoryView key={activeProject.id} project={activeProject} />
+          ) : (
+            <div className="p-12 text-center text-zinc-400 bg-zinc-950 border border-zinc-800 rounded-2xl space-y-3">
+              <h3 className="font-semibold text-zinc-200 text-sm">No Project Claimed Yet</h3>
+              <p className="text-xs text-zinc-500 max-w-md mx-auto">Claim a project first to see its history.</p>
+            </div>
+          ))}
+
         {currentTab === 'sessions' &&
           (activeProject ? (
             <SessionsView key={activeProject.id} projectId={activeProject.id} onCountChange={setWaitingSessions} />
@@ -409,6 +423,16 @@ function Workspace({ auth }: { auth: AuthInfo }) {
         github={github}
         initialRepoFullName={claimRepoInitial}
       />
+
+      {activeProject && (
+        <ShareModal
+          isOpen={isShareOpen}
+          onClose={() => setIsShareOpen(false)}
+          project={activeProject}
+          githubConnected={!!github?.connected}
+          onShared={handleDoorOpened}
+        />
+      )}
 
       {activeProject && (
         <OpenDoorModal
