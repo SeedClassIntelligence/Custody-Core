@@ -13,6 +13,14 @@ Everything an owner decides is in the web app. Nothing here needs `curl`.
 | **Integrations** | Webhook endpoints: create (the signing secret is shown once, with a copy button, until you confirm you stored it), rotate the secret, disable or enable, and see the deliveries and their outcomes. Signing authorities: register a public key (JSON Web Key), revoke one. |
 | **Door → Backup snapshot** | *Check this backup* opens the stored copy completely on the server and compares it with its record: intact, or damaged with the reason. *Download locked file* gives the file as it is stored (encrypted with the server's vault key); the plain download decrypts it for you. |
 
+## Simple view and All tools
+
+The bar starts in **Simple view**: *Project*, *Shared with me*, *Agents*, *History* and *Approvals* (the work assistants ask permission for, with a number when something is waiting), plus the **Share** button. The technical banner (database, backup storage, phase) is hidden too; the GitHub connection stays.
+
+**All tools** (button at the right of the bar) adds *Integrations*, the *Event Chain & Verification* record, *Mirror & Export* and the demo scenarios, with their full names. Nothing is removed in Simple view: every tab still works, links that lead to one still open it, and the tab you are on always stays visible in the bar. The choice is remembered in that browser only.
+
+Not done yet: the bar is not shown on narrow phone screens.
+
 ## Not on the screens
 
 - A named signing service (for example Seed Signature): it needs its owner's protocol. Authorities are generic: any holder of a key.
