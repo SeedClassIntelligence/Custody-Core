@@ -9,6 +9,7 @@ import { projectExtrasRouter } from '../../server/doors';
 import { developerRouter } from '../../server/developerRoutes';
 import { snapshotsRouter } from '../../server/snapshotRoutes';
 import { historyRouter } from '../../server/history';
+import { agentsRouter } from '../../server/agents';
 import { workSessionsCreatorRouter } from '../../server/workSessions';
 import { evidenceCreatorRouter } from '../../server/evidence';
 import { attributionCreatorRouter } from '../../server/attribution';
@@ -47,6 +48,7 @@ export async function startHarness(): Promise<Harness> {
   api.use('/developer', developerRouter);
   api.use('/projects/:id/snapshots', snapshotsRouter);
   api.use('/projects/:id/repositories', historyRouter);
+  api.use('/agents', agentsRouter);
   api.use('/projects/:id/work-sessions', workSessionsCreatorRouter);
   api.use('/projects/:id/work-sessions', evidenceCreatorRouter);
   api.use('/projects/:id/work-sessions', attributionCreatorRouter);

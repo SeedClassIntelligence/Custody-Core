@@ -155,7 +155,9 @@ async function inTransaction<T>(pool: pg.Pool, work: (c: pg.PoolClient) => Promi
 async function recordAccountEvent(c: pg.PoolClient, creatorId: string, by: string, action: string, payload: Record<string, unknown>) {
   const who = (await c.query('SELECT identity_id FROM creator WHERE id = $1', [creatorId])).rows[0];
   if (!who) throw new PrincipalError('not_found', 'No such creator.');
-  await c.query('SELECT append_account_event($1, $2, $3, $4, $5::jsonb)', [who.identity_id, 'system', by, action, JSON.stringify(payload)]);
+  // An owner acting through the app is recorded as the creator; the operator script as the platform.
+  const owner = /^creator:([0-9a-f-]{36})$/.exec(by);
+  await c.query('SELECT append_account_event($1, $2, $3, $4, $5::jsonb)', [who.identity_id, owner ? 'creator' : 'system', owner ? owner[1] : by, action, JSON.stringify(payload)]);
 }
 
 export async function registerPrincipal(pool: pg.Pool, creatorId: string, input: PrincipalInput, createdBy: string): Promise<PrincipalRow> {

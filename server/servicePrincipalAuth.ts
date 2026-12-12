@@ -132,6 +132,10 @@ export async function verifyClientAssertion(pool: pg.Pool, token: string, nowMs 
     [found.id, jti, exp + CLOCK_SKEW_SECONDS]
   );
   if (recorded.rowCount === 0) throw new AssertionRejected('replayed assertion (jti already used)');
+  // For the owner's "connected" indicator. Best effort and at most once a minute: it never decides, delays or fails a request.
+  void pool
+    .query(`UPDATE service_principal SET last_seen_at = now() WHERE id = $1 AND (last_seen_at IS NULL OR last_seen_at < now() - interval '1 minute')`, [found.id])
+    .catch((err: any) => console.warn('[principal-auth] could not record last_seen_at:', err?.message ?? err));
 
   return {
     id: found.id,

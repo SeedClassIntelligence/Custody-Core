@@ -5,6 +5,7 @@ Everything an owner decides is in the web app. Nothing here needs `curl`.
 | Where | What you can do |
 | --- | --- |
 | **Share** (button, top right) and **History** | Share a project with one person in three choices, and bring back an earlier version of a project without losing anything. See `docs/OWNER_HISTORY.md`. |
+| **Agents** | Connect an AI assistant in three steps, then pause, resume or disconnect it. See `docs/OWNER_AGENTS.md`. |
 | **Work Sessions** (navigation bar; a number shows how many wait for you) | See every automated session of the active project. Approve or reject one waiting for you (a rejection can carry a reason). Open a session to see what it may touch, the context it arrived with (shown as plain text, never as markup: it is the requester's claim), each evidence requirement and whether it is met, who wrote each commit (decided by the gateway, not by the commit), the attestations delivered, and the promotions. |
 | Evidence warning | If the system that requested a session is also the issuer of a piece of its required evidence, the screen says so: the same system is checking its own work. |
 | Deliver an attestation | Pick a signing authority, a claim and a commit. The screen shows the exact text to sign (the same canonical text the server verifies). Sign it with the authority's key outside the browser, paste the signature, and record it. The browser never holds a private key. |

@@ -23,6 +23,7 @@ import { ActivityLogView } from './components/ActivityLogView';
 import { MirrorBackupView } from './components/MirrorBackupView';
 import { SessionsView } from './components/SessionsView';
 import { HistoryView } from './components/HistoryView';
+import { AgentsView } from './components/AgentsView';
 import { ShareModal } from './components/ShareModal';
 import { IntegrationsView } from './components/IntegrationsView';
 import { fetchWorkSessions } from './utils/integrationApi';
@@ -373,6 +374,16 @@ function Workspace({ auth }: { auth: AuthInfo }) {
             }}
           />
         )}
+
+        {currentTab === 'agents' &&
+          (activeProject ? (
+            <AgentsView key={activeProject.id} project={activeProject} />
+          ) : (
+            <div className="p-12 text-center text-zinc-400 bg-zinc-950 border border-zinc-800 rounded-2xl space-y-3">
+              <h3 className="font-semibold text-zinc-200 text-sm">No Project Claimed Yet</h3>
+              <p className="text-xs text-zinc-500 max-w-md mx-auto">Claim a project first to connect an agent.</p>
+            </div>
+          ))}
 
         {currentTab === 'history' &&
           (activeProject ? (
