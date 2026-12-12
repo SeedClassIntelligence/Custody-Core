@@ -2159,6 +2159,29 @@ END
 $apply18$;
 
 -- ---------------------------------------------------------------------------
+-- 021_principal_last_seen.sql  (skipped if it is already recorded in schema_migrations)
+-- ---------------------------------------------------------------------------
+DO $apply19$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version = '021_principal_last_seen.sql') THEN
+    EXECUTE $mig$
+-- ---------------------------------------------------------------------------------------------------------
+-- When a service principal last authenticated (set by the server, at most once a minute), so the owner can see that a newly connected agent has
+-- actually reached us, and which agents have gone quiet. It changes nothing about what a principal may do.
+-- ---------------------------------------------------------------------------------------------------------
+
+ALTER TABLE service_principal ADD COLUMN last_seen_at TIMESTAMPTZ;
+
+$mig$;
+    INSERT INTO schema_migrations (version) VALUES ('021_principal_last_seen.sql');
+    RAISE NOTICE 'applied 021_principal_last_seen.sql';
+  ELSE
+    RAISE NOTICE 'skipped 021_principal_last_seen.sql (already applied)';
+  END IF;
+END
+$apply19$;
+
+-- ---------------------------------------------------------------------------
 -- server/roles.sql  (the custody_app grants; safe to repeat)
 -- ---------------------------------------------------------------------------
 -- Custody Core Restricted Database Role: custody_app

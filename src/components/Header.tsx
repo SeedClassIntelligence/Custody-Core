@@ -14,6 +14,7 @@ import {
   GitPullRequest,
   Plug,
   Share2,
+  Bot,
   History as HistoryIcon
 } from 'lucide-react';
 import { RoleMode, Connection } from '../types/custody';
@@ -160,6 +161,17 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <Terminal className="w-3.5 h-3.5" />
               My Doors (developer)
+            </button>
+            <button
+              onClick={() => onSelectTab('agents')}
+              className={`px-3 py-1.5 rounded-md font-medium transition-all flex items-center gap-1.5 ${
+                currentTab === 'agents'
+                  ? 'bg-zinc-800 text-white shadow-sm'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <Bot className="w-3.5 h-3.5 text-indigo-400" />
+              Agents
             </button>
             <button
               onClick={() => onSelectTab('history')}
