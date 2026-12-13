@@ -31,6 +31,7 @@ import { projectExtrasRouter } from './server/doors';
 import { historyRouter } from './server/history';
 import { agentsRouter } from './server/agents';
 import { teamRouter, workspaceGate } from './server/workspace';
+import { listProjects } from './server/projectList';
 import { runAsMember } from './server/actingMember';
 import { developerRouter } from './server/developerRoutes';
 import { schedulerStatus, startScheduler } from './server/scheduler';
@@ -158,32 +159,10 @@ const apiRouter = express.Router();
     }
 
     try {
-      const result = await db.query(
-        `SELECT p.*,
-          COALESCE(
-            json_agg(
-              json_build_object(
-                'id', r.id,
-                'full_name', r.full_name,
-                'github_repo_id', r.github_repo_id,
-                'default_branch', r.default_branch,
-                'is_core', r.is_core,
-                'locked_at', r.locked_at,
-                'lock_checked_at', r.lock_checked_at,
-                'lock_error', r.lock_error
-              )
-            ) FILTER (WHERE r.id IS NOT NULL), '[]'
-          ) as repositories
-         FROM project p
-         LEFT JOIN repository r ON r.project_id = p.id
-         WHERE p.creator_id = $1
-         GROUP BY p.id
-         ORDER BY p.created_at DESC`,
-        [creatorOf(res).id]
-      );
+      const projects = await listProjects(db, creatorOf(res).id, (res.locals.accessibleProjects as string[] | null | undefined) ?? null);
 
       res.json({
-        projects: result.rows,
+        projects,
         connected: true
       });
     } catch (err: any) {

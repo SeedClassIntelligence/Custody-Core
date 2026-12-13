@@ -55,6 +55,8 @@ REVOKE DELETE, TRUNCATE ON TABLE attestation_authority FROM custody_app;
 REVOKE DELETE, TRUNCATE ON TABLE attestation_submission_grant FROM custody_app;
 -- People in a workspace are marked removed, never deleted (migration 022).
 REVOKE DELETE, TRUNCATE ON TABLE workspace_member FROM custody_app;
+-- A person's project list is replaced as a whole when it is edited (migration 023).
+GRANT DELETE ON TABLE project_member TO custody_app;
 REVOKE DELETE, TRUNCATE ON TABLE promotion_request FROM custody_app;
 REVOKE DELETE, TRUNCATE ON TABLE webhook_endpoint FROM custody_app;
 REVOKE DELETE, TRUNCATE ON TABLE webhook_delivery FROM custody_app;

@@ -8,17 +8,23 @@ async function jsonOrThrow(res: Response, what: string): Promise<any> {
   return body;
 }
 
-export type TeamRole = 'owner' | 'admin' | 'viewer' | 'guest';
+export type TeamRole = 'owner' | 'admin' | 'viewer' | 'projects' | 'guest';
+export interface ProjectEntry {
+  project_id: string;
+  role: 'admin' | 'viewer';
+}
 export interface Member {
   id: string;
   email: string;
   display_name: string | null;
-  role: 'owner' | 'admin' | 'viewer';
+  role: 'owner' | 'admin' | 'viewer' | 'projects';
+  /** A viewer: the projects they are admin of. "projects": every project they can reach, with their role. */
+  projects: ProjectEntry[];
   status: 'owner' | 'invited' | 'active';
   joined_at: string | null;
 }
 export interface Team {
-  me: { role: TeamRole; email: string; display_name: string | null };
+  me: { role: TeamRole; email: string; display_name: string | null; projects?: ProjectEntry[] };
   mode: 'single' | 'open';
   members: Member[];
 }
@@ -31,6 +37,8 @@ export async function fetchMyRole(): Promise<{ me: Team['me']; mode: Team['mode'
 }
 const post = (url: string, what: string, body?: unknown) =>
   authFetch(url, { method: 'POST', ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) }).then((r) => jsonOrThrow(r, what));
-export const inviteMember = (email: string, role: 'admin' | 'viewer'): Promise<{ member: Member }> => post('/api/v1/team/invitations', 'Inviting', { email, role });
-export const setMemberRole = (id: string, role: 'admin' | 'viewer'): Promise<{ member: Member }> => post(`/api/v1/team/members/${id}/role`, 'Changing the role', { role });
+export type InviteRole = 'admin' | 'viewer' | 'projects';
+export const inviteMember = (email: string, role: InviteRole, projects?: ProjectEntry[]): Promise<{ member: Member }> => post('/api/v1/team/invitations', 'Inviting', { email, role, ...(projects ? { projects } : {}) });
+export const setMemberRole = (id: string, role: InviteRole): Promise<{ member: Member }> => post(`/api/v1/team/members/${id}/role`, 'Changing the role', { role });
+export const setMemberProjects = (id: string, projects: ProjectEntry[]): Promise<{ member: Member }> => post(`/api/v1/team/members/${id}/projects`, 'Saving project access', { projects });
 export const removeMember = (id: string): Promise<{ member: Member }> => post(`/api/v1/team/members/${id}/remove`, 'Removing');

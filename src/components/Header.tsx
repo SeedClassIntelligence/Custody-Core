@@ -51,8 +51,8 @@ interface HeaderProps {
   projects?: Array<{ id: string; name: string }>;
   activeProjectId?: string;
   onSelectProject?: (projectId: string) => void;
-  /** The signed-in person's role in the workspace; a viewer sees a note and no Share button. */
-  role?: string;
+  /** True when the signed-in person cannot change the project on screen: they see a note and no Share button. */
+  readOnly?: boolean;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -71,7 +71,7 @@ export const Header: React.FC<HeaderProps> = ({
   projects = [],
   activeProjectId = '',
   onSelectProject,
-  role
+  readOnly = false
 }) => {
   const [simple, setSimple] = useSimpleView();
   const [dbStatus, setDbStatus] = useState<'checking' | 'connected' | 'not_connected'>('checking');
@@ -215,8 +215,8 @@ export const Header: React.FC<HeaderProps> = ({
               ))}
             </select>
           )}
-          {role === 'viewer' && <span className="text-[11px] text-zinc-300 bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1" title="You can look at everything but not change anything">View only</span>}
-          {onShare && role !== 'viewer' && (
+          {readOnly && <span className="text-[11px] text-zinc-300 bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1" title="You can look at everything but not change anything">View only</span>}
+          {onShare && !readOnly && (
             <button
               onClick={onShare}
               className="inline-flex items-center gap-1.5 text-xs text-white bg-indigo-600 hover:bg-indigo-500 px-3.5 py-1.5 rounded-lg transition-colors font-semibold"
