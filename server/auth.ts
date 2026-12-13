@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { getDbPool } from './db';
+import { applyActor, resolveActor } from './workspace';
 
 /**
  * Login for the API. Identity comes only from a verified Supabase Auth session token, never from a
@@ -15,8 +16,13 @@ import { getDbPool } from './db';
  */
 
 export interface AuthenticatedCreator {
-  /** creator.id in our database */
+  /** The workspace's id: the owner's creator.id, for the owner and for every member acting in the workspace (empty for a guest who is not part of it). */
   id: string;
+  /** owner | admin | viewer | guest (server/workspace.ts). Absent only in code paths that predate workspaces. */
+  role?: 'owner' | 'admin' | 'viewer' | 'guest';
+  /** workspace_member.id when a member (not the owner) is acting. */
+  memberId?: string;
+  displayName?: string;
   /** Supabase Auth user id (creator.identity_id) */
   userId: string;
   email: string;
@@ -35,30 +41,6 @@ function tokenPayload(token: string): Record<string, any> | null {
   } catch {
     return null;
   }
-}
-
-// creator.id never changes for a given login, so remember it instead of asking the database each time.
-// The email is remembered too, so a changed email is written through to the creator row once.
-const creatorByUser = new Map<string, { id: string; email: string }>();
-
-async function ensureCreator(userId: string, email: string, displayName: string): Promise<string> {
-  const known = creatorByUser.get(userId);
-  if (known && known.email === email) return known.id;
-
-  const db = getDbPool();
-  if (!db) throw new Error('Database not connected.');
-  // First verified login creates the creator row; later logins find it by identity_id (never by email,
-  // which people change and which Supabase may hand to someone else later) and keep its email current.
-  const res = await db.query(
-    `INSERT INTO creator (identity_id, display_name, email)
-     VALUES ($1, $2, $3)
-     ON CONFLICT (identity_id) DO UPDATE SET email = EXCLUDED.email, updated_at = now()
-     RETURNING id`,
-    [userId, displayName, email]
-  );
-  const id = res.rows[0].id as string;
-  creatorByUser.set(userId, { id, email });
-  return id;
 }
 
 export interface AuthenticatedSession {
@@ -144,8 +126,8 @@ export async function requireSecondFactor(_req: Request, res: Response, next: Ne
         required: 'second_factor'
       });
     }
-    const id = await ensureCreator(session.userId, session.email, String(res.locals.displayName));
-    res.locals.creator = { id, userId: session.userId, email: session.email } satisfies AuthenticatedCreator;
+    const who = { userId: session.userId, email: session.email, displayName: String(res.locals.displayName) };
+    applyActor(res, who, await resolveActor(db, who));
     next();
   } catch (err: any) {
     console.error('[auth] could not check the second factor or load the creator record:', err?.message ?? err);

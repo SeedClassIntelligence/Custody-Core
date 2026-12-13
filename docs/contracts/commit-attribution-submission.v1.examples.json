@@ -1,16 +1,16 @@
 {
   "request": {
-    "authority_id": "63ad14f4-1cbe-4431-a7b1-b338d640abb0",
+    "authority_id": "bb490959-9d37-4887-9d87-4e602b13fddb",
     "claim": "commit.attribution",
-    "subject_commit": "b1753911697b098da650339fa447c4e311fc8a5d",
-    "issued_at": "2026-11-13T16:55:38Z",
+    "subject_commit": "491214289b7f4b43135f71ff10bcfe94cc1cab87",
+    "issued_at": "2026-12-13T03:24:05Z",
     "payload": {
       "author_kind": "ai_assistant",
       "model": "m1"
     },
     "signature": {
       "algorithm": "Ed25519",
-      "value": "5X-tBqKOrdbA65lMd8cQWQWNDaLkDxfu6qLq5hu6TNlOrnL3OAo01Jcy8k0hG9hLFkDT1MR-2rNF97X1joqGBQ"
+      "value": "8jHIqWnd__rFRSiDwkehQZXxskh46bHKQYKQW0mGymPYcoSB_2gKhZc3DOcLQ1adXTVsGdMQ6Oo330kMFhqCAA"
     }
   },
   "responses": [
@@ -18,35 +18,35 @@
       "label": "recorded",
       "status": 201,
       "body": {
-        "id": "3268e102-b107-48d4-b2cd-2a2a8af8d2f0",
+        "id": "cbde7fa4-e0ce-48d2-b35c-6bb514477444",
         "authority": {
-          "id": "63ad14f4-1cbe-4431-a7b1-b338d640abb0",
-          "name": "Signer-82dc60",
+          "id": "bb490959-9d37-4887-9d87-4e602b13fddb",
+          "name": "Signer-61f937",
           "active": true
         },
         "claim": "commit.attribution",
-        "subject_commit": "b1753911697b098da650339fa447c4e311fc8a5d",
+        "subject_commit": "491214289b7f4b43135f71ff10bcfe94cc1cab87",
         "payload_sha256": "ae56778bfb1db872e5fa76e17f820902220b46a52c94437486e600a8b014075d",
         "payload": {
           "model": "m1",
           "author_kind": "ai_assistant"
         },
-        "issued_at": "2026-11-13T16:55:38Z",
+        "issued_at": "2026-12-13T03:24:05Z",
         "signature": {
           "algorithm": "Ed25519",
-          "value": "5X-tBqKOrdbA65lMd8cQWQWNDaLkDxfu6qLq5hu6TNlOrnL3OAo01Jcy8k0hG9hLFkDT1MR-2rNF97X1joqGBQ"
+          "value": "8jHIqWnd__rFRSiDwkehQZXxskh46bHKQYKQW0mGymPYcoSB_2gKhZc3DOcLQ1adXTVsGdMQ6Oo330kMFhqCAA"
         },
-        "recorded_at": "2026-11-13T16:55:38.738Z",
+        "recorded_at": "2026-12-13T03:24:06.024Z",
         "recorded": true,
         "receipt": {
           "contract": "commit-attribution-submission/1",
-          "attestation_id": "3268e102-b107-48d4-b2cd-2a2a8af8d2f0",
-          "work_session_id": "3e25e5a9-9d94-4d9c-a37c-489680734321",
-          "authority_id": "63ad14f4-1cbe-4431-a7b1-b338d640abb0",
+          "attestation_id": "cbde7fa4-e0ce-48d2-b35c-6bb514477444",
+          "work_session_id": "fcc51abc-ffc1-4abc-b555-60ba595bb914",
+          "authority_id": "bb490959-9d37-4887-9d87-4e602b13fddb",
           "claim": "commit.attribution",
-          "subject_commit": "b1753911697b098da650339fa447c4e311fc8a5d",
-          "statement_sha256": "8fe6c7aaa6bbb5e006cb343c31cfe3357bf175a6c46c9c054ee607aa58fdc3a5",
-          "recorded_at": "2026-11-13T16:55:38.738Z"
+          "subject_commit": "491214289b7f4b43135f71ff10bcfe94cc1cab87",
+          "statement_sha256": "60ea8995180a8df73b660e1144653e16d3fdcb3d9562be70cf3035d2c9898649",
+          "recorded_at": "2026-12-13T03:24:06.024Z"
         }
       }
     },
@@ -54,35 +54,35 @@
       "label": "identical retry",
       "status": 200,
       "body": {
-        "id": "3268e102-b107-48d4-b2cd-2a2a8af8d2f0",
+        "id": "cbde7fa4-e0ce-48d2-b35c-6bb514477444",
         "authority": {
-          "id": "63ad14f4-1cbe-4431-a7b1-b338d640abb0",
-          "name": "Signer-82dc60",
+          "id": "bb490959-9d37-4887-9d87-4e602b13fddb",
+          "name": "Signer-61f937",
           "active": true
         },
         "claim": "commit.attribution",
-        "subject_commit": "b1753911697b098da650339fa447c4e311fc8a5d",
+        "subject_commit": "491214289b7f4b43135f71ff10bcfe94cc1cab87",
         "payload_sha256": "ae56778bfb1db872e5fa76e17f820902220b46a52c94437486e600a8b014075d",
         "payload": {
           "model": "m1",
           "author_kind": "ai_assistant"
         },
-        "issued_at": "2026-11-13T16:55:38Z",
+        "issued_at": "2026-12-13T03:24:05Z",
         "signature": {
           "algorithm": "Ed25519",
-          "value": "5X-tBqKOrdbA65lMd8cQWQWNDaLkDxfu6qLq5hu6TNlOrnL3OAo01Jcy8k0hG9hLFkDT1MR-2rNF97X1joqGBQ"
+          "value": "8jHIqWnd__rFRSiDwkehQZXxskh46bHKQYKQW0mGymPYcoSB_2gKhZc3DOcLQ1adXTVsGdMQ6Oo330kMFhqCAA"
         },
-        "recorded_at": "2026-11-13T16:55:38.738Z",
+        "recorded_at": "2026-12-13T03:24:06.024Z",
         "recorded": false,
         "receipt": {
           "contract": "commit-attribution-submission/1",
-          "attestation_id": "3268e102-b107-48d4-b2cd-2a2a8af8d2f0",
-          "work_session_id": "3e25e5a9-9d94-4d9c-a37c-489680734321",
-          "authority_id": "63ad14f4-1cbe-4431-a7b1-b338d640abb0",
+          "attestation_id": "cbde7fa4-e0ce-48d2-b35c-6bb514477444",
+          "work_session_id": "fcc51abc-ffc1-4abc-b555-60ba595bb914",
+          "authority_id": "bb490959-9d37-4887-9d87-4e602b13fddb",
           "claim": "commit.attribution",
-          "subject_commit": "b1753911697b098da650339fa447c4e311fc8a5d",
-          "statement_sha256": "8fe6c7aaa6bbb5e006cb343c31cfe3357bf175a6c46c9c054ee607aa58fdc3a5",
-          "recorded_at": "2026-11-13T16:55:38.738Z"
+          "subject_commit": "491214289b7f4b43135f71ff10bcfe94cc1cab87",
+          "statement_sha256": "60ea8995180a8df73b660e1144653e16d3fdcb3d9562be70cf3035d2c9898649",
+          "recorded_at": "2026-12-13T03:24:06.024Z"
         }
       }
     },

@@ -25,6 +25,8 @@ import { SessionsView } from './components/SessionsView';
 import { HistoryView } from './components/HistoryView';
 import { AgentsView } from './components/AgentsView';
 import { LibraryView } from './components/LibraryView';
+import { TeamView } from './components/TeamView';
+import { fetchMyRole } from './utils/teamApi';
 import { ShareModal } from './components/ShareModal';
 import { IntegrationsView } from './components/IntegrationsView';
 import { fetchWorkSessions } from './utils/integrationApi';
@@ -84,6 +86,8 @@ export default function App() {
 function Workspace({ auth }: { auth: AuthInfo }) {
   const [state, setState] = useState<AppState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [notInvited, setNotInvited] = useState(false);
+  const [myRole, setMyRole] = useState<string>('');
   const [eventsError, setEventsError] = useState<string | null>(null);
 
   // Navigation & UI state
@@ -114,8 +118,10 @@ function Workspace({ auth }: { auth: AuthInfo }) {
         initial.projects = projects;
         initial.activeProjectId = projects[0]?.id ?? '';
       } catch (err: any) {
+        if (err?.code === 'not_invited') setNotInvited(true);
         setLoadError(err.message || 'Could not reach the server.');
       }
+      fetchMyRole().then((r) => setMyRole(r.me.role)).catch(() => undefined);
       setState(initial);
     }
     init();
@@ -212,6 +218,21 @@ function Workspace({ auth }: { auth: AuthInfo }) {
     );
   }
 
+  if (notInvited) {
+    return (
+      <div className="min-h-screen bg-zinc-950 flex items-center justify-center p-6" role="alert">
+        <div className="max-w-md w-full bg-zinc-900 border border-zinc-700 rounded-2xl p-6 space-y-4 text-center">
+          <h1 className="text-lg font-semibold text-white">This workspace is private</h1>
+          <p className="text-sm text-zinc-300">{loadError}</p>
+          <p className="text-xs text-zinc-500">You are signed in as {auth.email}.</p>
+          <button onClick={() => void auth.signOut()} className="bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl">
+            Sign out
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const activeProject = state.projects.find((p) => p.id === state.activeProjectId) || null;
   const selectedServerDoor = doors.find((d) => d.id === selectedDoorId) || doors[0] || null;
 
@@ -296,6 +317,7 @@ function Workspace({ auth }: { auth: AuthInfo }) {
         projects={state.projects.map((p) => ({ id: p.id, name: p.name }))}
         activeProjectId={state.activeProjectId}
         onSelectProject={selectProject}
+        role={myRole}
         roleMode={roleMode}
         onSelectRoleMode={setRoleMode}
         connections={state.connections}
@@ -401,6 +423,8 @@ function Workspace({ auth }: { auth: AuthInfo }) {
             }}
           />
         )}
+
+        {currentTab === 'team' && <TeamView />}
 
         {currentTab === 'agents' &&
           (activeProject ? (

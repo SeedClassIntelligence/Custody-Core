@@ -2182,6 +2182,52 @@ END
 $apply19$;
 
 -- ---------------------------------------------------------------------------
+-- 022_workspace_members.sql  (skipped if it is already recorded in schema_migrations)
+-- ---------------------------------------------------------------------------
+DO $apply20$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version = '022_workspace_members.sql') THEN
+    EXECUTE $mig$
+-- ---------------------------------------------------------------------------------------------------------
+-- One organization, several people (docs/WORKSPACE.md).
+--
+-- The workspace is the owner's creator record: every project, repository, agent and door already belongs to it. A member is another person
+-- (a login identity) who acts inside it with a role:
+--   admin   everything the owner can do, except changing the owner and (unless the owner) changing other admins
+--   viewer  can look at everything, can change nothing, cannot download full-source backups
+-- A person is invited by email before they have signed up; the first confirmed login with that address joins them. Nobody is ever deleted:
+-- removing a member marks them removed, so the record of who they were stays.
+-- ---------------------------------------------------------------------------------------------------------
+
+CREATE TABLE workspace_member (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id UUID NOT NULL REFERENCES creator (id) ON DELETE CASCADE,
+  email TEXT NOT NULL CHECK (email = lower(email) AND char_length(email) BETWEEN 3 AND 320),
+  role TEXT NOT NULL CHECK (role IN ('admin', 'viewer')),
+  status TEXT NOT NULL CHECK (status IN ('invited', 'active', 'removed')),
+  identity_id TEXT UNIQUE,
+  display_name TEXT,
+  invited_by TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  joined_at TIMESTAMPTZ,
+  removed_at TIMESTAMPTZ,
+  CONSTRAINT uq_workspace_member_email UNIQUE (email),
+  CONSTRAINT chk_workspace_member_active_has_identity CHECK (status <> 'active' OR identity_id IS NOT NULL),
+  CONSTRAINT chk_workspace_member_removed_at CHECK ((status = 'removed') = (removed_at IS NOT NULL))
+);
+CREATE INDEX idx_workspace_member_tenant ON workspace_member (tenant_id);
+
+$mig$;
+    INSERT INTO schema_migrations (version) VALUES ('022_workspace_members.sql');
+    RAISE NOTICE 'applied 022_workspace_members.sql';
+  ELSE
+    RAISE NOTICE 'skipped 022_workspace_members.sql (already applied)';
+  END IF;
+END
+$apply20$;
+
+-- ---------------------------------------------------------------------------
 -- server/roles.sql  (the custody_app grants; safe to repeat)
 -- ---------------------------------------------------------------------------
 -- Custody Core Restricted Database Role: custody_app
@@ -2239,6 +2285,8 @@ REVOKE UPDATE, DELETE, TRUNCATE ON TABLE contribution_attribution FROM custody_a
 REVOKE UPDATE, DELETE, TRUNCATE ON TABLE attestation FROM custody_app;
 REVOKE DELETE, TRUNCATE ON TABLE attestation_authority FROM custody_app;
 REVOKE DELETE, TRUNCATE ON TABLE attestation_submission_grant FROM custody_app;
+-- People in a workspace are marked removed, never deleted (migration 022).
+REVOKE DELETE, TRUNCATE ON TABLE workspace_member FROM custody_app;
 REVOKE DELETE, TRUNCATE ON TABLE promotion_request FROM custody_app;
 REVOKE DELETE, TRUNCATE ON TABLE webhook_endpoint FROM custody_app;
 REVOKE DELETE, TRUNCATE ON TABLE webhook_delivery FROM custody_app;

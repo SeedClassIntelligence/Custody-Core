@@ -16,7 +16,7 @@ import { freePort } from '../tests/support/dbProcess';
  */
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'layout-check-output');
-const VIEWS: Array<[string, string]> = [['dashboard', ''], ['library', ''], ['history', ''], ['agents', ''], ['sessions', ''], ['integrations', ''], ['share', '&share=1']];
+const VIEWS: Array<[string, string]> = [['dashboard', ''], ['library', ''], ['team', ''], ['history', ''], ['agents', ''], ['sessions', ''], ['integrations', ''], ['share', '&share=1']];
 const SIZES: Array<[number, number]> = [[375, 667], [768, 1024], [1280, 800]];
 
 async function main() {

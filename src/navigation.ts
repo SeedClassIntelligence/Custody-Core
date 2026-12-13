@@ -20,6 +20,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'library', label: 'Library', simple: true },
   { id: 'workspace', label: 'My Doors (developer)', simpleLabel: 'Shared with me', simple: true },
   { id: 'agents', label: 'Agents', simple: true },
+  { id: 'team', label: 'Team', simple: true },
   { id: 'history', label: 'History', simple: true },
   { id: 'sessions', label: 'Work Sessions', simpleLabel: 'Approvals', simple: true },
   { id: 'integrations', label: 'Integrations', simple: false },

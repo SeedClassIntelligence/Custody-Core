@@ -9,8 +9,8 @@ import { Header } from '../src/components/Header';
 describe('which tabs are shown', () => {
   const ids = (simple: boolean, current = 'dashboard') => visibleNav(simple, current).map((i) => i.id);
 
-  it('Simple view is the six things most people need, in plain words', () => {
-    expect(visibleNav(true, 'dashboard').map((i) => i.text)).toEqual(['Project', 'Library', 'Shared with me', 'Agents', 'History', 'Approvals']);
+  it('Simple view is the seven things most people need, in plain words', () => {
+    expect(visibleNav(true, 'dashboard').map((i) => i.text)).toEqual(['Project', 'Library', 'Shared with me', 'Agents', 'Team', 'History', 'Approvals']);
   });
   it('All tools shows every tab, with its full name', () => {
     expect(ids(false)).toEqual(NAV_ITEMS.map((i) => i.id));
@@ -49,9 +49,9 @@ describe('the header', () => {
   });
   const nav = () => within(screen.getByRole('navigation', { name: 'Main' }));
 
-  it('starts in Simple view: only the six tabs, no technical banner, GitHub status kept', () => {
+  it('starts in Simple view: only the seven tabs, no technical banner, GitHub status kept', () => {
     render(<Header {...props()} />);
-    expect(nav().getAllByRole('button').map((b) => b.textContent)).toEqual(['Project', 'Library', 'Shared with me', 'Agents', 'History', 'Approvals']);
+    expect(nav().getAllByRole('button').map((b) => b.textContent)).toEqual(['Project', 'Library', 'Shared with me', 'Agents', 'Team', 'History', 'Approvals']);
     expect(screen.queryByText(/Phase 1/)).toBeNull();
     expect(screen.queryByText(/Database:/)).toBeNull();
     expect(screen.queryByText(/Backup Storage/)).toBeNull();
@@ -70,7 +70,7 @@ describe('the header', () => {
     render(<Header {...props()} />); // a later visit
     expect(nav().getAllByRole('button')).toHaveLength(NAV_ITEMS.length);
     await user.click(screen.getByRole('button', { name: 'Simple view' }));
-    expect(nav().getAllByRole('button')).toHaveLength(6);
+    expect(nav().getAllByRole('button')).toHaveLength(7);
     expect(localStorage.getItem('custody-core.view')).toBe('simple');
   });
 
@@ -115,6 +115,12 @@ describe('the header', () => {
     expect(picker.value).toBe('p1');
     await user.selectOptions(picker, 'p2');
     expect(onSelectProject).toHaveBeenCalledWith('p2');
+  });
+
+  it('shows a viewer that they can only look, and offers them no Share button', () => {
+    render(<Header {...props({ role: 'viewer', onShare: vi.fn() })} />);
+    expect(screen.getByText('View only')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
   });
 
   it('has the Share button when there is a project, and not otherwise', async () => {

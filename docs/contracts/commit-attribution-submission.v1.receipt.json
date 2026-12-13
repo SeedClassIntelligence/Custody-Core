@@ -97,11 +97,11 @@
       "status": "passed"
     }
   ],
-  "ran_at": "2026-11-13T16:55:41.017Z",
-  "base_commit": "c27f3d34013d4782d54e544ced838c1721d9a20a",
+  "ran_at": "2026-12-13T03:24:07.794Z",
+  "base_commit": "3c80ca99b77e76f0b8149ebd3c4b6446d735f7df",
   "sha256": {
     "tests/attestation_submission.test.ts": "a1bc3482b63824f22df840941cdcbdd85a58d82468f1e31647502b83733808b5",
-    "server/attestation.ts": "eec39adbc5285e9e408202d2e71fc51b9226da312b11a09da581c59d7aab2ecd",
+    "server/attestation.ts": "c946b385000893589dfe4d231e402813be8779c159eccfb93946379b0325040a",
     "server/migrations/020_attestation_submission.sql": "a9adb8d53fa1e660addabba6de0cf62573272e42923b36cc3e7e277624ea4f0f",
     "docs/openapi.json": "a370f56e15906fda1987c59259c8c9ab55f11755dacc253bbb8ee12db3eb0393"
   },
