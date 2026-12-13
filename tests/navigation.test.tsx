@@ -118,7 +118,7 @@ describe('the header', () => {
   });
 
   it('shows a viewer that they can only look, and offers them no Share button', () => {
-    render(<Header {...props({ role: 'viewer', onShare: vi.fn() })} />);
+    render(<Header {...props({ readOnly: true, onShare: vi.fn() })} />);
     expect(screen.getByText('View only')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
   });

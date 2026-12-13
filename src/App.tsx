@@ -87,7 +87,7 @@ function Workspace({ auth }: { auth: AuthInfo }) {
   const [state, setState] = useState<AppState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notInvited, setNotInvited] = useState(false);
-  const [myRole, setMyRole] = useState<string>('');
+  const [myAccess, setMyAccess] = useState<{ role: string; projects: Array<{ project_id: string; role: string }> }>({ role: '', projects: [] });
   const [eventsError, setEventsError] = useState<string | null>(null);
 
   // Navigation & UI state
@@ -121,7 +121,7 @@ function Workspace({ auth }: { auth: AuthInfo }) {
         if (err?.code === 'not_invited') setNotInvited(true);
         setLoadError(err.message || 'Could not reach the server.');
       }
-      fetchMyRole().then((r) => setMyRole(r.me.role)).catch(() => undefined);
+      fetchMyRole().then((r) => setMyAccess({ role: r.me.role, projects: r.me.projects ?? [] })).catch(() => undefined);
       setState(initial);
     }
     init();
@@ -234,6 +234,8 @@ function Workspace({ auth }: { auth: AuthInfo }) {
   }
 
   const activeProject = state.projects.find((p) => p.id === state.activeProjectId) || null;
+  // Owners and admins can change every project; others only the projects they are admin of.
+  const canChangeActive = !myAccess.role || myAccess.role === 'owner' || myAccess.role === 'admin' || myAccess.projects.some((e) => e.project_id === state.activeProjectId && e.role === 'admin');
   const selectedServerDoor = doors.find((d) => d.id === selectedDoorId) || doors[0] || null;
 
   const reloadProjects = async () => {
@@ -317,7 +319,7 @@ function Workspace({ auth }: { auth: AuthInfo }) {
         projects={state.projects.map((p) => ({ id: p.id, name: p.name }))}
         activeProjectId={state.activeProjectId}
         onSelectProject={selectProject}
-        role={myRole}
+        readOnly={!canChangeActive}
         roleMode={roleMode}
         onSelectRoleMode={setRoleMode}
         connections={state.connections}
@@ -424,7 +426,7 @@ function Workspace({ auth }: { auth: AuthInfo }) {
           />
         )}
 
-        {currentTab === 'team' && <TeamView />}
+        {currentTab === 'team' && <TeamView projects={state.projects.map((p) => ({ id: p.id, name: p.name }))} />}
 
         {currentTab === 'agents' &&
           (activeProject ? (

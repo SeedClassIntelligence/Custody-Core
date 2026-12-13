@@ -62,9 +62,14 @@ function fromPrincipalError(err: unknown): never {
   throw err;
 }
 
-export async function listAgents(pool: pg.Pool, creatorId: string, projectId?: string) {
+/** `accessible`: for a member limited to some projects, only agents that work on those (and only on projects of theirs); null for everyone else. */
+export async function listAgents(pool: pg.Pool, creatorId: string, projectId?: string, accessible: string[] | null = null) {
   const rows = (
-    await pool.query(`${SELECT} WHERE p.creator_id = $1 AND ($2::uuid IS NULL OR p.allowed_project_ids IS NULL OR $2 = ANY (p.allowed_project_ids)) ORDER BY p.created_at DESC`, [creatorId, projectId ?? null])
+    await pool.query(
+      `${SELECT} WHERE p.creator_id = $1 AND ($2::uuid IS NULL OR p.allowed_project_ids IS NULL OR $2 = ANY (p.allowed_project_ids))
+         AND ($3::uuid[] IS NULL OR (p.allowed_project_ids IS NOT NULL AND p.allowed_project_ids && $3::uuid[])) ORDER BY p.created_at DESC`,
+      [creatorId, projectId ?? null, accessible]
+    )
   ).rows;
   return rows.map(agentView);
 }
@@ -142,7 +147,7 @@ agentsRouter.get('/', async (req, res) => {
   try {
     const project = req.query.project_id === undefined ? undefined : String(req.query.project_id);
     if (project !== undefined && !UUID.test(project)) return res.status(400).json({ error: 'project_id must be a project id.' });
-    res.json({ agents: await listAgents(pool, creatorOf(res).id, project?.toLowerCase()) });
+    res.json({ agents: await listAgents(pool, creatorOf(res).id, project?.toLowerCase(), (res.locals.accessibleProjects as string[] | null | undefined) ?? null) });
   } catch (err) {
     fail(res, err, 'listing agents');
   }

@@ -12,6 +12,7 @@ import { historyRouter } from '../../server/history';
 import { agentsRouter } from '../../server/agents';
 import { applyActor, resolveActor, teamRouter, workspaceGate } from '../../server/workspace';
 import { runAsMember } from '../../server/actingMember';
+import { listProjects } from '../../server/projectList';
 import { workSessionsCreatorRouter } from '../../server/workSessions';
 import { evidenceCreatorRouter } from '../../server/evidence';
 import { attributionCreatorRouter } from '../../server/attribution';
@@ -59,6 +60,8 @@ export async function startHarness(): Promise<Harness> {
   api.use(workspaceGate);
   api.use(runAsMember);
   api.use('/team', teamRouter);
+  // The project list, as server.ts serves it (filtered for a member who is limited to some projects).
+  api.get('/projects', async (_req, res) => res.json({ projects: await listProjects(db, (res.locals.creator as any).id, (res.locals.accessibleProjects as string[] | null | undefined) ?? null), connected: true }));
   api.use('/github', githubApiRouter);
   api.use('/projects/:id', projectExtrasRouter);
   api.use('/developer', developerRouter);
