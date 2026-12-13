@@ -7,6 +7,7 @@ import { AgentsView } from '../../src/components/AgentsView';
 import { SessionsView } from '../../src/components/SessionsView';
 import { IntegrationsView } from '../../src/components/IntegrationsView';
 import { ProjectHomeView } from '../../src/components/ProjectHomeView';
+import { LibraryView } from '../../src/components/LibraryView';
 import { ShareModal } from '../../src/components/ShareModal';
 
 const project: any = {
@@ -21,9 +22,10 @@ function Page() {
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
       <Header currentTab={tab} onSelectTab={setTab} roleMode="creator" onSelectRoleMode={() => {}} connections={[]} github={{ configured: true, connected: true, account_login: 'acme-corporation' } as any}
-        onConnectGitHub={() => {}} onOpenSetup={() => {}} userEmail="olivia.owner@example.com" onSignOut={() => {}} waitingSessions={2} onShare={() => setShare(true)} />
+        onConnectGitHub={() => {}} onOpenSetup={() => {}} userEmail="olivia.owner@example.com" onSignOut={() => {}} waitingSessions={2} onShare={() => setShare(true)} projects={[{ id: project.id, name: project.name }, { id: 'p2', name: 'Mobile app' }]} activeProjectId={project.id} onSelectProject={() => {}} />
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {tab === 'dashboard' && <ProjectHomeView project={project} events={[]} onOpenNewDoor={() => {}} onClaimNewProject={() => {}} onSelectTab={setTab} github={{ configured: true, connected: true, account_login: 'acme' } as any} doors={[]} onConnectGitHub={() => {}} onAddRepositories={async () => {}} onCheckLock={async () => {}} onSelectDoor={() => {}} />}
+        {tab === 'library' && <LibraryView projects={[project, { ...project, id: 'p2', name: 'Mobile app', repositories: [] }]} activeProjectId={project.id} onOpen={() => {}} onClaimNew={() => {}} />}
         {tab === 'history' && <HistoryView project={project} />}
         {tab === 'agents' && <AgentsView project={project} />}
         {tab === 'sessions' && <SessionsView projectId={project.id} />}

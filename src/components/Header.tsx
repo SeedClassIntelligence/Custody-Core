@@ -47,6 +47,10 @@ interface HeaderProps {
   waitingSessions?: number;
   /** Opens the Share dialog; the button shows only when there is a project to share. */
   onShare?: () => void;
+  /** With more than one project, a picker for the one being worked on. */
+  projects?: Array<{ id: string; name: string }>;
+  activeProjectId?: string;
+  onSelectProject?: (projectId: string) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -61,7 +65,10 @@ export const Header: React.FC<HeaderProps> = ({
   userEmail,
   onSignOut,
   waitingSessions = 0,
-  onShare
+  onShare,
+  projects = [],
+  activeProjectId = '',
+  onSelectProject
 }) => {
   const [simple, setSimple] = useSimpleView();
   const [dbStatus, setDbStatus] = useState<'checking' | 'connected' | 'not_connected'>('checking');
@@ -190,7 +197,21 @@ export const Header: React.FC<HeaderProps> = ({
           </nav>
 
         {/* Right Action Tools */}
-        <div className="ml-auto flex items-center gap-2 sm:gap-3 shrink-0">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-x-2 gap-y-1.5 sm:gap-x-3 min-w-0">
+          {projects.length > 1 && onSelectProject && (
+            <select
+              aria-label="Project"
+              value={activeProjectId}
+              onChange={(e) => onSelectProject(e.target.value)}
+              className="max-w-[7rem] sm:max-w-[14rem] truncate bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-200"
+            >
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          )}
           {onShare && (
             <button
               onClick={onShare}

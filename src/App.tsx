@@ -24,6 +24,7 @@ import { MirrorBackupView } from './components/MirrorBackupView';
 import { SessionsView } from './components/SessionsView';
 import { HistoryView } from './components/HistoryView';
 import { AgentsView } from './components/AgentsView';
+import { LibraryView } from './components/LibraryView';
 import { ShareModal } from './components/ShareModal';
 import { IntegrationsView } from './components/IntegrationsView';
 import { fetchWorkSessions } from './utils/integrationApi';
@@ -235,6 +236,14 @@ function Workspace({ auth }: { auth: AuthInfo }) {
     await reloadProjects();
     await reloadEvents();
   };
+  /** Switches to another project: the doors, approvals count and everything else follow the active project. */
+  const selectProject = (projectId: string) => {
+    if (projectId === state.activeProjectId) return;
+    setDoors([]);
+    setSelectedDoorId('');
+    setWaitingSessions(0);
+    setState((prev) => (prev ? { ...prev, activeProjectId: projectId } : prev));
+  };
   const handleDoorOpened = (door: ServerDoor) => {
     setDoors((prev) => [door, ...prev.filter((d) => d.id !== door.id)]);
     setSelectedDoorId(door.id);
@@ -284,6 +293,9 @@ function Workspace({ auth }: { auth: AuthInfo }) {
         onSelectTab={setCurrentTab}
         waitingSessions={waitingSessions}
         onShare={activeProject ? () => setIsShareOpen(true) : undefined}
+        projects={state.projects.map((p) => ({ id: p.id, name: p.name }))}
+        activeProjectId={state.activeProjectId}
+        onSelectProject={selectProject}
         roleMode={roleMode}
         onSelectRoleMode={setRoleMode}
         connections={state.connections}
@@ -371,6 +383,21 @@ function Workspace({ auth }: { auth: AuthInfo }) {
             onInviteHandled={() => {
               clearPendingInvite();
               setPendingInvite(null);
+            }}
+          />
+        )}
+
+        {currentTab === 'library' && (
+          <LibraryView
+            projects={state.projects}
+            activeProjectId={state.activeProjectId}
+            onOpen={(id) => {
+              selectProject(id);
+              setCurrentTab('dashboard');
+            }}
+            onClaimNew={() => {
+              setClaimRepoInitial(null);
+              setIsClaimOpen(true);
             }}
           />
         )}

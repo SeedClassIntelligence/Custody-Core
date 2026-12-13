@@ -9,8 +9,8 @@ import { Header } from '../src/components/Header';
 describe('which tabs are shown', () => {
   const ids = (simple: boolean, current = 'dashboard') => visibleNav(simple, current).map((i) => i.id);
 
-  it('Simple view is the five things most people need, in plain words', () => {
-    expect(visibleNav(true, 'dashboard').map((i) => i.text)).toEqual(['Project', 'Shared with me', 'Agents', 'History', 'Approvals']);
+  it('Simple view is the six things most people need, in plain words', () => {
+    expect(visibleNav(true, 'dashboard').map((i) => i.text)).toEqual(['Project', 'Library', 'Shared with me', 'Agents', 'History', 'Approvals']);
   });
   it('All tools shows every tab, with its full name', () => {
     expect(ids(false)).toEqual(NAV_ITEMS.map((i) => i.id));
@@ -49,9 +49,9 @@ describe('the header', () => {
   });
   const nav = () => within(screen.getByRole('navigation', { name: 'Main' }));
 
-  it('starts in Simple view: only the five tabs, no technical banner, GitHub status kept', () => {
+  it('starts in Simple view: only the six tabs, no technical banner, GitHub status kept', () => {
     render(<Header {...props()} />);
-    expect(nav().getAllByRole('button').map((b) => b.textContent)).toEqual(['Project', 'Shared with me', 'Agents', 'History', 'Approvals']);
+    expect(nav().getAllByRole('button').map((b) => b.textContent)).toEqual(['Project', 'Library', 'Shared with me', 'Agents', 'History', 'Approvals']);
     expect(screen.queryByText(/Phase 1/)).toBeNull();
     expect(screen.queryByText(/Database:/)).toBeNull();
     expect(screen.queryByText(/Backup Storage/)).toBeNull();
@@ -70,7 +70,7 @@ describe('the header', () => {
     render(<Header {...props()} />); // a later visit
     expect(nav().getAllByRole('button')).toHaveLength(NAV_ITEMS.length);
     await user.click(screen.getByRole('button', { name: 'Simple view' }));
-    expect(nav().getAllByRole('button')).toHaveLength(5);
+    expect(nav().getAllByRole('button')).toHaveLength(6);
     expect(localStorage.getItem('custody-core.view')).toBe('simple');
   });
 
@@ -102,6 +102,19 @@ describe('the header', () => {
     const classes = screen.getByRole('navigation', { name: 'Main' }).className.split(/\s+/);
     expect(classes).not.toContain('hidden'); // it used to be hidden below the md breakpoint, so phones had no tabs at all
     expect(classes).toEqual(expect.arrayContaining(['w-full', 'overflow-x-auto', 'min-w-0']));
+  });
+
+  it('offers a project picker only when there is more than one project, and switching calls back', async () => {
+    const user = userEvent.setup();
+    const onSelectProject = vi.fn();
+    const projects = [{ id: 'p1', name: 'Site' }, { id: 'p2', name: 'Blog' }];
+    const { rerender } = render(<Header {...props({ projects: [projects[0]], activeProjectId: 'p1', onSelectProject })} />);
+    expect(screen.queryByRole('combobox', { name: 'Project' })).toBeNull();
+    rerender(<Header {...props({ projects, activeProjectId: 'p1', onSelectProject })} />);
+    const picker = screen.getByRole('combobox', { name: 'Project' }) as HTMLSelectElement;
+    expect(picker.value).toBe('p1');
+    await user.selectOptions(picker, 'p2');
+    expect(onSelectProject).toHaveBeenCalledWith('p2');
   });
 
   it('has the Share button when there is a project, and not otherwise', async () => {
