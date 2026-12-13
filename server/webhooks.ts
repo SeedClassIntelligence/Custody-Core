@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { withActing } from './actingMember';
 import dns from 'node:dns/promises';
 import https from 'node:https';
 import net from 'node:net';
@@ -194,7 +195,7 @@ async function inTransaction<T>(pool: pg.Pool, work: (c: pg.PoolClient) => Promi
 
 async function accountEvent(c: pg.PoolClient, creatorId: string, action: string, payload: Record<string, unknown>) {
   const who = (await c.query('SELECT identity_id FROM creator WHERE id = $1', [creatorId])).rows[0];
-  await c.query('SELECT append_account_event($1, $2, $3, $4, $5::jsonb)', [who.identity_id, 'creator', creatorId, action, JSON.stringify(payload)]);
+  await c.query('SELECT append_account_event($1, $2, $3, $4, $5::jsonb)', [who.identity_id, 'creator', creatorId, action, JSON.stringify(withActing(payload))]);
 }
 
 const newSecret = () => `whsec_${crypto.randomBytes(32).toString('base64url')}`;

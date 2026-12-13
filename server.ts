@@ -30,6 +30,8 @@ import { githubConfig } from './server/github';
 import { projectExtrasRouter } from './server/doors';
 import { historyRouter } from './server/history';
 import { agentsRouter } from './server/agents';
+import { teamRouter, workspaceGate } from './server/workspace';
+import { runAsMember } from './server/actingMember';
 import { developerRouter } from './server/developerRoutes';
 import { schedulerStatus, startScheduler } from './server/scheduler';
 import { snapshotsRouter } from './server/snapshotRoutes';
@@ -104,6 +106,11 @@ const apiRouter = express.Router();
   // Everything below requires a full login: session, confirmed email and the code step passed on this server.
   // Only /health above is open.
   apiRouter.use(authenticate);
+  // Who in the workspace this is: people who are not part of it reach only their own developer pages, viewers can only look,
+  // and what a member does is recorded under their own name (docs/WORKSPACE.md).
+  apiRouter.use(workspaceGate);
+  apiRouter.use(runAsMember);
+  apiRouter.use('/team', teamRouter);
 
   // The signed-in person's own account record (for example lockouts), with a verification of its chain.
   apiRouter.get('/account/events', async (_req, res) => {

@@ -10,6 +10,8 @@ import { developerRouter } from '../../server/developerRoutes';
 import { snapshotsRouter } from '../../server/snapshotRoutes';
 import { historyRouter } from '../../server/history';
 import { agentsRouter } from '../../server/agents';
+import { applyActor, resolveActor, teamRouter, workspaceGate } from '../../server/workspace';
+import { runAsMember } from '../../server/actingMember';
 import { workSessionsCreatorRouter } from '../../server/workSessions';
 import { evidenceCreatorRouter } from '../../server/evidence';
 import { attributionCreatorRouter } from '../../server/attribution';
@@ -25,6 +27,8 @@ export interface Harness {
   base: string;
   newCreator(label: string): Promise<{ id: string; userId: string; email: string }>;
   api(who: { id: string }, method: string, path: string, body?: unknown): Promise<{ status: number; body: any; headers: Headers }>;
+  /** As a login that is not (yet) known: the identity is resolved the way a real sign-in is (owner, member, invited, or guest). */
+  apiAs(who: { userId: string; email: string; displayName?: string }, method: string, path: string, body?: unknown): Promise<{ status: number; body: any; headers: Headers }>;
   stop(): Promise<void>;
 }
 
@@ -36,13 +40,25 @@ export async function startHarness(): Promise<Harness> {
   app.use('/github', githubCallbackRouter);
   app.use(express.json());
   const api = express.Router();
+  // The real login resolution (server/workspace.ts), after a stand-in for the parts that need Supabase (the session and the authenticator code).
   api.use(async (req, res, next) => {
-    const id = req.header('x-test-creator');
-    const row = id ? (await db.query('SELECT id, identity_id, email FROM creator WHERE id = $1', [id])).rows[0] : null;
-    if (!row) return res.status(401).json({ error: 'test login missing' });
-    res.locals.creator = { id: row.id, userId: row.identity_id, email: row.email };
+    let who: { userId: string; email: string; displayName: string } | null = null;
+    const identity = req.header('x-test-identity');
+    if (identity) {
+      const [userId, email, displayName] = identity.split('|');
+      who = { userId, email, displayName: displayName || 'Tester' };
+    } else {
+      const id = req.header('x-test-creator');
+      const row = id ? (await db.query('SELECT id, identity_id, email, display_name FROM creator WHERE id = $1', [id])).rows[0] : null;
+      if (row) who = { userId: row.identity_id, email: row.email, displayName: row.display_name };
+    }
+    if (!who) return res.status(401).json({ error: 'test login missing' });
+    applyActor(res, who, await resolveActor(db, who));
     next();
   });
+  api.use(workspaceGate);
+  api.use(runAsMember);
+  api.use('/team', teamRouter);
   api.use('/github', githubApiRouter);
   api.use('/projects/:id', projectExtrasRouter);
   api.use('/developer', developerRouter);
@@ -76,6 +92,15 @@ export async function startHarness(): Promise<Harness> {
         method,
         redirect: 'manual',
         headers: { 'x-test-creator': who.id, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+        body: body === undefined ? undefined : JSON.stringify(body)
+      });
+      return { status: res.status, body: await res.json().catch(() => ({})), headers: res.headers };
+    },
+    async apiAs(who, method, path, body) {
+      const res = await fetch(`${base}/api/v1${path}`, {
+        method,
+        redirect: 'manual',
+        headers: { 'x-test-identity': `${who.userId}|${who.email}|${who.displayName ?? 'Tester'}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
         body: body === undefined ? undefined : JSON.stringify(body)
       });
       return { status: res.status, body: await res.json().catch(() => ({})), headers: res.headers };

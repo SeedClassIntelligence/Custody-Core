@@ -9,6 +9,10 @@ services:
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/v1/health
     envVars:
+      # A private instance for one organization: the first person to sign in becomes the owner, and everyone else needs an invitation
+      # (docs/WORKSPACE.md). Remove this line only if you want every person who signs in to get a separate workspace.
+      - key: TENANT_MODE
+        value: single
       # Supabase > Project Settings > Database > Connection string > Session pooler (port 5432). Not the
       # direct connection: it is IPv6-only and Render cannot reach it.
       - key: DATABASE_URL

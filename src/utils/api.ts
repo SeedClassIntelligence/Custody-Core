@@ -11,7 +11,13 @@ export interface ProjectsResponse {
 
 export async function fetchProjects(): Promise<ProjectsResponse> {
   const res = await authFetch('/api/v1/projects');
-  if (!res.ok) throw new Error(`Could not load projects (server returned ${res.status}).`);
+  if (!res.ok) {
+    // A person who is signed in but not part of this private workspace gets a plain explanation, and the screen shows it by itself.
+    const body = await res.json().catch(() => ({}));
+    const err: Error & { code?: string } = new Error(body?.code === 'not_invited' && body.error ? body.error : `Could not load projects (server returned ${res.status}).`);
+    err.code = body?.code;
+    throw err;
+  }
   const data = await res.json();
   return {
     projects: Array.isArray(data.projects) ? data.projects : [],

@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { withActing } from './actingMember';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -266,7 +267,7 @@ export async function insertEvent(params: InsertEventParams, client?: pg.PoolCli
       params.action,
       params.subject_type,
       params.subject_id,
-      JSON.stringify(params.payload)
+      JSON.stringify(params.actor_type === 'creator' ? withActing(params.payload) : params.payload)
     ]
   );
   const row = res.rows[0];

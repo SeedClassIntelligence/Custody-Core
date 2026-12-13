@@ -6,6 +6,7 @@ Everything an owner decides is in the web app. Nothing here needs `curl`.
 | --- | --- |
 | **Share** (button, top right) and **History** | Share a project with one person in three choices, and bring back an earlier version of a project without losing anything. See `docs/OWNER_HISTORY.md`. |
 | **Library** and the project picker | Everything you have in one place: each project with its repositories and whether each is protected, with a search box once there are many. *Open* switches to that project. With more than one project, a picker next to Share switches the project at any time (doors, approvals and history all follow it). *Add a project* starts the claim flow. |
+| **Team** | The people in the workspace: invite by email as *Admin* or *Can view*, change a role, remove someone. See `docs/WORKSPACE.md`. |
 | **Agents** | Connect an AI assistant in three steps, then pause, resume or disconnect it. See `docs/OWNER_AGENTS.md`. |
 | **Work Sessions** (navigation bar; a number shows how many wait for you) | See every automated session of the active project. Approve or reject one waiting for you (a rejection can carry a reason). Open a session to see what it may touch, the context it arrived with (shown as plain text, never as markup: it is the requester's claim), each evidence requirement and whether it is met, who wrote each commit (decided by the gateway, not by the commit), the attestations delivered, and the promotions. |
 | Evidence warning | If the system that requested a session is also the issuer of a piece of its required evidence, the screen says so: the same system is checking its own work. |
@@ -16,7 +17,7 @@ Everything an owner decides is in the web app. Nothing here needs `curl`.
 
 ## Simple view and All tools
 
-The bar starts in **Simple view**: *Project*, *Library*, *Shared with me*, *Agents*, *History* and *Approvals* (the work assistants ask permission for, with a number when something is waiting), plus the **Share** button. The technical banner (database, backup storage, phase) is hidden too; the GitHub connection stays.
+The bar starts in **Simple view**: *Project*, *Library*, *Shared with me*, *Agents*, *Team*, *History* and *Approvals* (the work assistants ask permission for, with a number when something is waiting), plus the **Share** button. The technical banner (database, backup storage, phase) is hidden too; the GitHub connection stays.
 
 **All tools** (button at the right of the bar) adds *Integrations*, the *Event Chain & Verification* record, *Mirror & Export* and the demo scenarios, with their full names. Nothing is removed in Simple view: every tab still works, links that lead to one still open it, and the tab you are on always stays visible in the bar. The choice is remembered in that browser only.
 
