@@ -17,6 +17,7 @@ export interface NavItem {
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'dashboard', label: 'Project Home', simpleLabel: 'Project', simple: true },
+  { id: 'library', label: 'Library', simple: true },
   { id: 'workspace', label: 'My Doors (developer)', simpleLabel: 'Shared with me', simple: true },
   { id: 'agents', label: 'Agents', simple: true },
   { id: 'history', label: 'History', simple: true },
