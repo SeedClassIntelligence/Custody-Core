@@ -93,7 +93,9 @@ What these commit the build to:
 - **Information leaving the door.** Nothing here stops an agent from sending what it is allowed to read to its model provider. That gap is separate and is not closed by Forge.
 - **Still open (needs the owner):** how SRT-1 wires Custody Core and Forge together today and whether this should follow it; how Forge's strict-mode owner and auditor keys should map to Custody Core principals. (Forge's ownership is settled: the owner has said it is theirs; it carries no license file, so shipping it inside Custody Core is the owner's call to make explicit.)
 
-## 10. Build order (not started; each step needs the owner's go-ahead)
+## 10. Build order (each step needs the owner's go-ahead)
+
+**Step 1 is built** (see `docs/STRICT_PROTOCOL.md`): the per-project switch and the protected paths for automated sessions. Doors and the screen for the switch are not part of it. Steps 2 to 5 are not started.
 
 1. Protocol paths and the project switch (server rule only, nothing visible to agents). Tests: a push touching a protocol path is refused; sessions of a project with the switch off are unchanged.
 2. Required `forge.gate` evidence added automatically, plus the CI principal wizard and workflow file.

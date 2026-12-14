@@ -1,0 +1,37 @@
+# Strict protocol: what is built (step 1)
+
+Design: `docs/design/FORGE_STRICT_PROTOCOL.md` (the owner's decisions are recorded there). This document is only about what exists now. **Step 1 is the per-project switch and the protected paths for automated sessions.** Nothing else in the design is built yet.
+
+## The switch
+
+One switch per project, **off by default**. Read it and change it as the signed-in owner:
+
+- `GET  /api/v1/projects/{id}/strict-protocol` → `{ enabled, protocol_paths, effects }`
+- `POST /api/v1/projects/{id}/strict-protocol` `{ "enabled": true | false }` → the same.
+
+Only the **owner or an admin of the workspace** can change it (an admin of just this project cannot: it is the policy that protects the project, and so is not theirs to lift; a viewer cannot change anything). Anyone who can see the project can read it. Switching it records `project.strict_protocol_changed` (who, on or off, the paths) in the project's tamper-evident record, under the real person's name when a member did it; switching it to the value it already has records nothing. There is no screen for it yet.
+
+## What "on" does today
+
+While it is on, these paths are **off limits to automated work sessions**: they cannot be read or written, whatever the session was allowed:
+
+`**/.forge/**` · `forge.json` · `**/.claude/**` · `.github/workflows/**` · `CLAUDE.md` · `AGENTS.md`
+
+(A pattern with no "/" matches that name at any depth, so a nested `CLAUDE.md` is covered too; the others are anchored at the repository root, and `**/` stands for any number of folders.)
+
+They are added to the session's **prohibited paths**, which always win over the allowed lists, so a request that allows everything (`**`) still cannot reach them. It is done in three places, so it holds however a session came to be:
+
+1. **When the session is requested**, the paths are stored in its prohibited list. The requester sees them in `access.prohibited_paths` of the session and they appear in the `work_session.requested` record (`strict_protocol: true`).
+2. **When its working copy is built**, the paths are left out of the copy (the agent never sees those files), including for a session that was requested before the switch was turned on.
+3. **On every push**, the gateway refuses any commit that touches them, naming the path, and nothing reaches the repository. This is read at each push, so switching the protocol on also reaches a session that is already running.
+
+Turning the switch **off** does not loosen a session that was requested while it was on: its stored list keeps the paths (the stricter rule stays). Close such a session and request a new one if that is what you want.
+
+## What is not built yet (so what this does not protect)
+
+- **Doors** (outside developers). Their pushes go through a separate hook that checks only the branch name and secrets, not paths. Protecting these paths there needs a change to that hook, and is not part of step 1.
+- **The gate evidence** (`forge.gate`), **holds**, **the overlay in the agent's copy**, **the screens**, and the **reliability record**: steps 2 to 5 of the design.
+- It does not stop an agent from reading or sending anything it *is* allowed to read.
+- Because the protocol paths are *prohibited*, not merely read-only, a project's own `CLAUDE.md`, `AGENTS.md` and `.github/workflows` are also hidden from the agent's copy. That follows the design note as written; making them read-only for the agent instead is a small change if you prefer it.
+
+Tests: `tests/strict_protocol.test.ts` (the switch and who may change it; the stored rules; real git through the session gateway: files hidden, a push refused, ordinary work unaffected, a running session reached, a session requested before the switch reached, the stricter rule kept when it is turned off). Each of the three places above is covered by a test that fails if it is removed.

@@ -2280,6 +2280,30 @@ END
 $apply21$;
 
 -- ---------------------------------------------------------------------------
+-- 024_strict_protocol.sql  (skipped if it is already recorded in schema_migrations)
+-- ---------------------------------------------------------------------------
+DO $apply22$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version = '024_strict_protocol.sql') THEN
+    EXECUTE $mig$
+-- ---------------------------------------------------------------------------------------------------------
+-- "Strict protocol" for a project (docs/STRICT_PROTOCOL.md; design: docs/design/FORGE_STRICT_PROTOCOL.md).
+-- One switch per project, off by default. While it is on, the protocol's own files are off limits to automated sessions: they are added to every
+-- session's prohibited paths (at request time, and again whenever the session's rules are read, so it also reaches sessions requested earlier).
+-- ---------------------------------------------------------------------------------------------------------
+
+ALTER TABLE project ADD COLUMN strict_protocol BOOLEAN NOT NULL DEFAULT false;
+
+$mig$;
+    INSERT INTO schema_migrations (version) VALUES ('024_strict_protocol.sql');
+    RAISE NOTICE 'applied 024_strict_protocol.sql';
+  ELSE
+    RAISE NOTICE 'skipped 024_strict_protocol.sql (already applied)';
+  END IF;
+END
+$apply22$;
+
+-- ---------------------------------------------------------------------------
 -- server/roles.sql  (the custody_app grants; safe to repeat)
 -- ---------------------------------------------------------------------------
 -- Custody Core Restricted Database Role: custody_app

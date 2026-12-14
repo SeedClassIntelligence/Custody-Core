@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { withProtocolPaths } from '../protocolPaths';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -117,7 +118,7 @@ async function lookup(token: string, sessionId: string, fullName: string): Promi
   if (!db) return { ok: false, status: 503, message: 'The gateway database is not connected.' };
   const r = await db.query(
     `SELECT sc.id AS credential_id, sc.last_used_at, s.id AS session_id, s.project_id, s.status, s.expires_at, s.repository_id, s.repository_access,
-            s.base_commit, s.allowed_read_paths, s.allowed_write_paths, s.prohibited_paths,
+            s.base_commit, s.allowed_read_paths, s.allowed_write_paths, s.prohibited_paths, p.strict_protocol,
             s.executor_type, s.executor_provider, s.executor_model, s.executor_external_id, s.executor_display_name,
             s.requested_by_principal_id, s.sponsor_id,
             r.full_name, r.provider, gi.installation_id, now() AS now
@@ -150,7 +151,7 @@ async function lookup(token: string, sessionId: string, fullName: string): Promi
       provider: row.provider,
       readOnly: row.repository_access !== 'read_and_push',
       baseCommit: row.base_commit,
-      rules: { allowedRead: row.allowed_read_paths, allowedWrite: row.allowed_write_paths, prohibited: row.prohibited_paths },
+      rules: { allowedRead: row.allowed_read_paths, allowedWrite: row.allowed_write_paths, prohibited: withProtocolPaths(row.prohibited_paths, row.strict_protocol) },
       author: authorFor({ id: sessionId, ...row }),
       principalId: row.requested_by_principal_id,
       sponsorId: row.sponsor_id

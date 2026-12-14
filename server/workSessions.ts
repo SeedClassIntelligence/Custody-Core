@@ -1,4 +1,5 @@
 import express from 'express';
+import { withProtocolPaths } from './protocolPaths';
 import type pg from 'pg';
 import crypto from 'node:crypto';
 import { getDbPool, insertEvent } from './db';
@@ -326,6 +327,10 @@ export async function requestSession(pool: pg.Pool, principal: AuthenticatedPrin
       throw new SessionError(429, `This principal already has ${pending} requests waiting for approval. Wait for them to be decided.`);
     }
 
+    // In a project with the strict protocol on, the protocol's own files are off limits to the session from the start; the session sees them listed.
+    const strict = (await c.query('SELECT strict_protocol FROM project WHERE id = $1', [req.project_id])).rows[0]?.strict_protocol === true;
+    const prohibitedPaths = withProtocolPaths(req.prohibited_paths, strict);
+
     const id = crypto.randomUUID();
     const branch = `session/${id}/work`;
     const row = (
@@ -342,7 +347,7 @@ export async function requestSession(pool: pg.Pool, principal: AuthenticatedPrin
           id, req.project_id, req.repository_id, principal.id,
           req.executor.type, req.executor.provider, req.executor.model, req.executor.external_id, req.executor.display_name,
           req.sponsor_id, req.objective, req.base_commit, branch, req.repository_access,
-          req.allowed_read_paths, req.allowed_write_paths, req.prohibited_paths, req.expires_in_seconds,
+          req.allowed_read_paths, req.allowed_write_paths, prohibitedPaths, req.expires_in_seconds,
           ctx ? ctx.namespace : null, ctx ? JSON.stringify(ctx.context) : null, ctxHash
         ]
       )
@@ -370,7 +375,8 @@ export async function requestSession(pool: pg.Pool, principal: AuthenticatedPrin
           repository_access: req.repository_access,
           allowed_read_paths: req.allowed_read_paths,
           allowed_write_paths: req.allowed_write_paths,
-          prohibited_paths: req.prohibited_paths,
+          prohibited_paths: prohibitedPaths,
+          ...(strict ? { strict_protocol: true } : {}),
           expires_at: new Date(row.expires_at).toISOString(),
           ...(req.evidence_requirements.length ? { evidence_requirements: req.evidence_requirements } : {}),
           ...(ctx ? { external_context: { namespace: ctx.namespace, context: ctx.context, sha256: ctxHash } } : {})
