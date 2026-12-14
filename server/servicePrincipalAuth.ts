@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { machinePerCredential, sessionsPerCredential } from './rateLimit';
 import express from 'express';
 import type pg from 'pg';
 import { getDbPool } from './db';
@@ -223,6 +224,8 @@ export function requireProjectAccess(param = 'projectId'): express.RequestHandle
 
 export const v2Router = express.Router();
 v2Router.use(authenticatePrincipal);
+// What one credential may ask for, and how many new work sessions (docs/RATE_LIMITS.md).
+v2Router.use(machinePerCredential, sessionsPerCredential);
 
 /** Who the caller is, as we know it. Everything here comes from our records, not from the token. */
 v2Router.get('/whoami', (_req, res) => {

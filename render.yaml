@@ -13,6 +13,9 @@ services:
       # (docs/WORKSPACE.md). Remove this line only if you want every person who signs in to get a separate workspace.
       - key: TENANT_MODE
         value: single
+      # One proxy (Render's) sits in front of the server: read the visitor's address from it, for the rate limits (docs/RATE_LIMITS.md).
+      - key: TRUST_PROXY
+        value: "1"
       # Supabase > Project Settings > Database > Connection string > Session pooler (port 5432). Not the
       # direct connection: it is IPv6-only and Render cannot reach it.
       - key: DATABASE_URL

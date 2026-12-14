@@ -32,6 +32,7 @@ import { historyRouter } from './server/history';
 import { agentsRouter } from './server/agents';
 import { teamRouter, workspaceGate } from './server/workspace';
 import { listProjects } from './server/projectList';
+import { apiPerPerson, apiSignInFailures, gitPerAddress, gitPushesPerAddress, gitSignInFailures, heavyPerPerson, ipFlood, machineSignInFailures, mfaPerAddress, rateConfigProblems, trustProxyHops } from './server/rateLimit';
 import { runAsMember } from './server/actingMember';
 import { developerRouter } from './server/developerRoutes';
 import { schedulerStatus, startScheduler } from './server/scheduler';
@@ -53,6 +54,11 @@ function serverError(res: express.Response, err: any, what: string) {
 }
 
 export const app = express();
+// Behind a proxy (Render) the visitor's address is the forwarded one; elsewhere a client must not be able to choose its own with a header.
+app.set('trust proxy', trustProxyHops());
+// A flood guard in front of everything, then the gateway's own limits (docs/RATE_LIMITS.md).
+app.use(ipFlood);
+app.use('/git', gitPerAddress, gitPushesPerAddress, gitSignInFailures);
 // The git gateway streams git's own request bodies, so it comes before any body parsing.
 // Automated sessions have their own address (/git/sessions/<id>/...) and their own credential; it is matched first.
 app.use('/git/sessions', sessionGatewayRouter);
@@ -102,15 +108,17 @@ const apiRouter = express.Router();
   });
 
   // The authenticator-code step: needs a real Supabase session, not the code step itself.
-  apiRouter.use('/mfa', mfaRouter);
+  apiRouter.use('/mfa', mfaPerAddress, mfaRouter);
 
   // Everything below requires a full login: session, confirmed email and the code step passed on this server.
   // Only /health above is open.
+  apiRouter.use(apiSignInFailures);
   apiRouter.use(authenticate);
   // Who in the workspace this is: people who are not part of it reach only their own developer pages, viewers can only look,
   // and what a member does is recorded under their own name (docs/WORKSPACE.md).
   apiRouter.use(workspaceGate);
   apiRouter.use(runAsMember);
+  apiRouter.use(apiPerPerson, heavyPerPerson);
   apiRouter.use('/team', teamRouter);
 
   // The signed-in person's own account record (for example lockouts), with a verification of its chain.
@@ -341,7 +349,7 @@ app.get('/api/v2/openapi.json', (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=300');
   res.json(openApiDocument);
 });
-app.use('/api/v2', v2Router);
+app.use('/api/v2', machineSignInFailures, v2Router);
 
 // Bad requests get a short JSON answer; nothing internal (stack traces, database messages) is sent back.
 app.use((err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -356,6 +364,9 @@ export async function startServer() {
   // quietly run as "not connected".
   const configProblem = appDatabaseConfigProblem();
   if (configProblem) throw new Error(configProblem);
+  // A limit that cannot be read is a limit that is not there: refuse to start, instead of quietly running without it.
+  const rateProblems = rateConfigProblems();
+  if (rateProblems.length) throw new Error(`Rate limit settings are not valid: ${rateProblems.join('; ')}.`);
 
   // Try auto-running migrations if DATABASE_URL is provided
   const db = getDbPool();
