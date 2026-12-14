@@ -1,4 +1,5 @@
 import express from 'express';
+import { withProtocolPaths } from './protocolPaths';
 import type pg from 'pg';
 import { execFileSync } from 'node:child_process';
 import { getDbPool, insertEvent } from './db';
@@ -60,6 +61,7 @@ interface SessionRow {
   allowed_read_paths: string[];
   allowed_write_paths: string[];
   prohibited_paths: string[];
+  strict_protocol: boolean;
   expires_at: Date;
   full_name: string;
   provider: 'github';
@@ -68,7 +70,7 @@ interface SessionRow {
 
 const SELECT_FOR_PROVISIONING = `
   SELECT s.id, s.project_id, s.repository_id, s.status, s.base_commit, s.repository_access,
-         s.allowed_read_paths, s.allowed_write_paths, s.prohibited_paths, s.expires_at,
+         s.allowed_read_paths, s.allowed_write_paths, s.prohibited_paths, s.expires_at, p.strict_protocol,
          r.full_name, r.provider, gi.installation_id
     FROM work_session s
     JOIN repository r ON r.id = s.repository_id
@@ -143,7 +145,7 @@ export async function provisionSession(pool: pg.Pool, principal: AuthenticatedPr
     }
     tip = mirror.defaultTip;
     defaultRef = mirror.defaultRef;
-    const rules = new PathRules({ allowedRead: s.allowed_read_paths, allowedWrite: s.allowed_write_paths, prohibited: s.prohibited_paths });
+    const rules = new PathRules({ allowedRead: s.allowed_read_paths, allowedWrite: s.allowed_write_paths, prohibited: withProtocolPaths(s.prohibited_paths, s.strict_protocol) });
     const base = await verifyBaseCommit(mirror.dir, s.base_commit, defaultRef);
     if (!base.ok) throw new ProvisionError(422, `The base commit cannot be used: ${base.detail}.`, `base_${base.reason}`);
     view = await buildView({ mirrorDir: mirror.dir, baseCommit: s.base_commit, rules, outDir: sessionViewPath(s.id), limits: viewLimits() });

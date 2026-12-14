@@ -2563,7 +2563,7 @@
                   "maxLength": 200
                 },
                 "maxItems": 50,
-                "description": "Always wins over the allowed lists. A pattern with no \"/\" matches that name at any depth."
+                "description": "Always wins over the allowed lists. A pattern with no \"/\" matches that name at any depth. In a project with the strict protocol on, the protocol's own files (docs/STRICT_PROTOCOL.md) are added to this list; the session's `access.prohibited_paths` shows them."
               }
             },
             "required": [

@@ -60,7 +60,7 @@ const sessionRequest = obj(
         repository: { type: 'string', enum: ['read', 'read_and_push'] },
         allowed_read_paths: arr(str({ minLength: 1, maxLength: 200 }), { minItems: 1, maxItems: 50, description: 'Path patterns the session may read. Nothing is readable unless listed.' }),
         allowed_write_paths: arr(str({ minLength: 1, maxLength: 200 }), { maxItems: 50, description: 'Empty for read-only access; required for read_and_push.' }),
-        prohibited_paths: arr(str({ minLength: 1, maxLength: 200 }), { maxItems: 50, description: 'Always wins over the allowed lists. A pattern with no "/" matches that name at any depth.' })
+        prohibited_paths: arr(str({ minLength: 1, maxLength: 200 }), { maxItems: 50, description: 'Always wins over the allowed lists. A pattern with no "/" matches that name at any depth. In a project with the strict protocol on, the protocol\'s own files (docs/STRICT_PROTOCOL.md) are added to this list; the session\'s `access.prohibited_paths` shows them.' })
       },
       ['repository', 'allowed_read_paths']
     ),
