@@ -1,6 +1,6 @@
 # Design note: "Strict protocol" (Forge) as a Custody Core feature
 
-**Status: draft for review. No code has been written for this.** Written for the owner to accept, change or reject. Where this note proposes an answer to a question the owner has not answered yet, it says so.
+**Status: the three decisions in section 8 were made by the owner (2026-12-14). No code has been written for this yet.** The rest of the note is still a proposal for the owner to accept, change or reject; where a point is not decided it says so (section 9).
 
 ## 1. The point
 
@@ -42,7 +42,7 @@ A **hold** is a question the agent may not answer for itself: "this is outside w
 
 ## 5. Gate evidence (decision 1)
 
-**Proposal for v1: the gate runs in the customer's CI and reports signed evidence.** Custody Core does not run builds (it has no sandboxed runner), and building one is a much larger project.
+**Decided for v1: the gate runs in the customer's CI and reports signed evidence.** Custody Core does not run builds (it has no sandboxed runner), and building one is a much larger project.
 
 - The owner registers a **CI principal** (like "Connect my agent": key made in the browser, public half registered, scope `evidence:submit` only, limited to the project). The wizard gives them a ready workflow file to add to their repo themselves: our GitHub App has no permission to write workflows, and should not get it.
 - The workflow runs the **base branch's** Forge gate (so a branch cannot change its own rules) on the session's pushed commit, then submits evidence of type `forge.gate`:
@@ -71,11 +71,19 @@ The session view is already a separate one-commit repository built by the server
 
 ## 8. The three decisions
 
-| # | Question | Proposed answer (not yet confirmed by the owner) | Alternative |
+**Made by the owner on 2026-12-14**, each as the option this note recommended. The alternative is kept so the reason can be revisited.
+
+| # | Question | Decision | Alternative that was not chosen |
 | --- | --- | --- | --- |
-| 1 | Where is the gate run? | The customer's CI, signed evidence (section 5). | Custody Core runs it in a sandbox (later, large). |
-| 2 | Who raises holds? | The agent may raise; the server raises on a refused protocol push and a failing gate; only the owner/project admin clears. | Server-only, so an agent cannot raise one. |
-| 3 | The toggle | One switch per project, bundling the three effects, off by default. | Per workspace, or each effect separately (risk: half-protected projects). |
+| 1 | Where is the gate run? | **The customer's CI**, reporting signed evidence (section 5). | Custody Core runs it in a sandbox (later, large). |
+| 2 | Who raises holds? | **The agent and the server.** The agent may raise one; the server raises one on a refused protocol push and on a failing gate; only the owner or a project admin clears (section 4). | Server only, so an agent cannot raise one. |
+| 3 | The toggle | **One switch per project**, bundling the three effects, **off by default** (section 3). | One switch for the whole workspace, or each effect separately (risk: half-protected projects). |
+
+What these commit the build to:
+
+- **Decision 1:** no build runner. The owner registers a CI principal (a wizard like "Connect my agent") and adds a workflow file to their own repo. Custody Core's GitHub App does not get permission to write workflows. A project without CI is shown as "protocol on, not provable".
+- **Decision 2:** a new machine scope (`holds:raise`) and route (`POST /api/v2/work-sessions/{id}/holds`), automatic holds from the server, and an open-hold condition in the promotion check. Clearing is owner or project admin only, never the principal that raised it.
+- **Decision 3:** a `strict_protocol` flag on the project and one place that shows its three effects. Changing it is recorded (`project.strict_protocol_changed`).
 
 ## 9. Risks and open points
 
@@ -83,9 +91,9 @@ The session view is already a separate one-commit repository built by the server
 - **Prompt injection through the customer's code.** Text in a file can try to talk the agent out of the rules. The hard layers do not depend on the agent, which is the point; the overlay's rules text is trusted only as guidance.
 - **Customers without CI**, or CI that the agent's own pushes can influence (a workflow file edited on the branch). Mitigated by protocol paths and by running the base branch's workflow; it still depends on the customer's repository settings (required checks, CODEOWNERS), which only they can set.
 - **Information leaving the door.** Nothing here stops an agent from sending what it is allowed to read to its model provider. That gap is separate and is not closed by Forge.
-- **Not known to me:** how SRT-1 wires Custody Core and Forge together today, Forge's license terms (the owner has said it is theirs), and how Forge's strict-mode keys should map to Custody Core principals. These need the owner's input before a build.
+- **Still open (needs the owner):** how SRT-1 wires Custody Core and Forge together today and whether this should follow it; how Forge's strict-mode owner and auditor keys should map to Custody Core principals. (Forge's ownership is settled: the owner has said it is theirs; it carries no license file, so shipping it inside Custody Core is the owner's call to make explicit.)
 
-## 10. Proposed build order, if accepted
+## 10. Build order (not started; each step needs the owner's go-ahead)
 
 1. Protocol paths and the project switch (server rule only, nothing visible to agents). Tests: a push touching a protocol path is refused; sessions of a project with the switch off are unchanged.
 2. Required `forge.gate` evidence added automatically, plus the CI principal wizard and workflow file.
