@@ -23,3 +23,7 @@ process.env.SUPABASE_URL = authUrl;
 process.env.VITE_SUPABASE_URL = authUrl;
 process.env.SUPABASE_ANON_KEY = process.env.AUTH_ANON_KEY || '';
 process.env.VITE_SUPABASE_ANON_KEY = process.env.AUTH_ANON_KEY || '';
+
+// Many tests make far more requests from one address than any real person would. The rate limits have their own tests (rate_limit.test.ts),
+// which switch them on and set small values; everywhere else they are off.
+process.env.RATE_LIMIT_DISABLED = '1';
