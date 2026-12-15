@@ -34,6 +34,9 @@ import { teamRouter, workspaceGate } from './server/workspace';
 import { listProjects } from './server/projectList';
 import { strictProtocolRouter } from './server/strictProtocol';
 import { gateRouter } from './server/gateEvidence';
+import { cloudflareRouter, siteRouter } from './server/sites';
+import { frontDoor } from './server/frontDoor';
+import { enforceQuota, quotaConfigProblems, quotaResponse, usageRouter } from './server/quotas';
 import { apiPerPerson, apiSignInFailures, gitPerAddress, gitPushesPerAddress, gitSignInFailures, heavyPerPerson, ipFlood, machineSignInFailures, mfaPerAddress, rateConfigProblems, trustProxyHops } from './server/rateLimit';
 import { runAsMember } from './server/actingMember';
 import { developerRouter } from './server/developerRoutes';
@@ -145,6 +148,9 @@ const apiRouter = express.Router();
   apiRouter.use('/agents', agentsRouter);
   apiRouter.use('/projects/:id/strict-protocol', strictProtocolRouter);
   apiRouter.use('/projects/:id/gate', gateRouter);
+  apiRouter.use('/usage', usageRouter);
+  apiRouter.use('/cloudflare', cloudflareRouter);
+  apiRouter.use('/projects/:id/site', siteRouter);
   apiRouter.use('/projects/:id/work-sessions', workSessionsCreatorRouter);
   apiRouter.use('/projects/:id/work-sessions', evidenceCreatorRouter);
   apiRouter.use('/projects/:id/work-sessions', attributionCreatorRouter);
@@ -211,6 +217,8 @@ const apiRouter = express.Router();
     const client = await db.connect();
     try {
       await client.query('BEGIN');
+      await enforceQuota(client, creatorId, 'projects');
+      if (Array.isArray(repositories) && repositories.length) await enforceQuota(client, creatorId, 'repositories', repositories.length);
 
       // Insert Project
       const projRes = await client.query(
@@ -263,6 +271,7 @@ const apiRouter = express.Router();
       });
     } catch (err: any) {
       await client.query('ROLLBACK');
+      if (quotaResponse(res, err)) return;
       serverError(res, err, 'recording a project');
     } finally {
       client.release();
@@ -371,6 +380,8 @@ export async function startServer() {
   // A limit that cannot be read is a limit that is not there: refuse to start, instead of quietly running without it.
   const rateProblems = rateConfigProblems();
   if (rateProblems.length) throw new Error(`Rate limit settings are not valid: ${rateProblems.join('; ')}.`);
+  const quotaProblems = quotaConfigProblems();
+  if (quotaProblems.length) throw new Error(`Quota settings are not valid: ${quotaProblems.join('; ')}.`);
 
   // Try auto-running migrations if DATABASE_URL is provided
   const db = getDbPool();
@@ -387,7 +398,8 @@ export async function startServer() {
     console.log('[DB] No valid DATABASE_URL provided. Operating in honest "Not connected yet" state.');
   }
 
-  // Vite middleware in dev or static files in production
+  // The public front door (landing page, robots.txt, sitemap.xml, llms.txt) is served at the main address; the signed-in app lives under /app/.
+  app.use(frontDoor());
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -396,9 +408,14 @@ export async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    app.use(express.static(path.resolve(__dirname, 'dist')));
-    app.get('*', (_req, res) => {
+    app.use('/app', express.static(path.resolve(__dirname, 'dist')));
+    app.get('/app/*', (_req, res) => {
       res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
+    });
+    // Anything else that reached here is not a page.
+    app.use((req, res) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(404).end();
+      res.status(404).type('text/html').send('<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Not found</title><p>That page does not exist. <a href="/">Go to the home page</a>.</p>');
     });
   }
 

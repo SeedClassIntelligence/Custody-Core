@@ -13,6 +13,9 @@ services:
       # (docs/WORKSPACE.md). Remove this line only if you want every person who signs in to get a separate workspace.
       - key: TENANT_MODE
         value: single
+      # The public address the landing page, sitemap and sharing tags use (docs/LANDING.md). Also set APP_URL to the same address once the domain points here.
+      - key: PUBLIC_URL
+        value: https://custodycore.site
       # One proxy (Render's) sits in front of the server: read the visitor's address from it, for the rate limits (docs/RATE_LIMITS.md).
       - key: TRUST_PROXY
         value: "1"

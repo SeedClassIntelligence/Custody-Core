@@ -35,6 +35,6 @@ Behind a proxy every visitor reaches the server from the proxy's address unless 
 - The counts are **in memory** and **per server instance**. A restart forgets them (that only ever lets people in), and several instances each count their own. For one instance (a single-organization deployment) that is exact; for several, the limit is per instance. A database-backed version is possible if it is ever needed.
 - Addresses are not identities: people behind one office address share an address allowance (the defaults are generous for that), and an attacker with many addresses is not slowed by per-address limits. The per-person and per-credential limits are the ones that follow an identity.
 - Supabase's own sign-in (password) is not limited here: the browser talks to Supabase directly for that. Use Supabase's own rate-limit settings for it.
-- Quotas (how many projects, repositories or agents one owner may have, storage) are separate and not built.
+- Quotas (how many projects, repositories or doors one workspace may have) are separate: `docs/QUOTAS.md`. Storage is not limited.
 
 Tests: `tests/rate_limit.test.ts` (the counting, the settings, the limiters on a small app, and the real server: guessed credentials, a valid credential, new sessions, the gateway for doors and sessions, the authenticator endpoints).

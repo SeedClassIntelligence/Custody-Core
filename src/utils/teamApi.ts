@@ -42,3 +42,12 @@ export const inviteMember = (email: string, role: InviteRole, projects?: Project
 export const setMemberRole = (id: string, role: InviteRole): Promise<{ member: Member }> => post(`/api/v1/team/members/${id}/role`, 'Changing the role', { role });
 export const setMemberProjects = (id: string, projects: ProjectEntry[]): Promise<{ member: Member }> => post(`/api/v1/team/members/${id}/projects`, 'Saving project access', { projects });
 export const removeMember = (id: string): Promise<{ member: Member }> => post(`/api/v1/team/members/${id}/remove`, 'Removing');
+
+export interface Usage {
+  projects: { used: number; limit: number };
+  repositories: { used: number; limit: number };
+  doors: { used: number; limit: number };
+}
+export async function fetchUsage(): Promise<Usage> {
+  return (await jsonOrThrow(await authFetch('/api/v1/usage'), 'Loading what is in use')).usage;
+}

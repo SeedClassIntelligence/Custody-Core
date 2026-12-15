@@ -153,7 +153,7 @@ async function inTransaction<T>(pool: pg.Pool, work: (c: pg.PoolClient) => Promi
  * Registration is done by an operator script for now, so the actor is the platform (`system`) and `by` names who ran it.
  * (append_account_event accepts creator, developer, system or gateway as actor types.)
  */
-async function recordAccountEvent(c: pg.PoolClient, creatorId: string, by: string, action: string, payload: Record<string, unknown>) {
+export async function recordAccountEvent(c: pg.PoolClient, creatorId: string, by: string, action: string, payload: Record<string, unknown>) {
   const who = (await c.query('SELECT identity_id FROM creator WHERE id = $1', [creatorId])).rows[0];
   if (!who) throw new PrincipalError('not_found', 'No such creator.');
   // An owner acting through the app is recorded as the creator; the operator script as the platform.

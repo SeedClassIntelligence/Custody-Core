@@ -28,6 +28,7 @@ beforeEach(() => {
   members = [member({ id: 'o', email: 'owner@example.com', display_name: 'Olivia Owner', role: 'owner', status: 'owner' }), member({ id: 'a1', email: 'ann@example.com', display_name: 'Ann', role: 'admin' }), member({ id: 'v1', email: 'vic@example.com', role: 'viewer' }), member({ id: 'i1', email: 'new@example.com', role: 'viewer', status: 'invited', joined_at: null })];
   handler = (method, path, body) => {
     if (method === 'GET' && path === '/api/v1/team') return { status: 200, body: { me: { role: myRole, email: 'me@example.com', display_name: 'Me' }, mode: 'single', members } };
+    if (method === 'GET' && path === '/api/v1/usage') return { status: 200, body: { usage: { projects: { used: 3, limit: 50 }, repositories: { used: 8, limit: 300 }, doors: { used: 1, limit: 200 } } } };
     if (method === 'POST' && path === '/api/v1/team/invitations') return { status: 201, body: { member: member({ id: 'n', email: body.email.toLowerCase(), role: body.role, status: 'invited', joined_at: null }) } };
     if (method === 'POST' && /\/projects$/.test(path)) return { status: 200, body: { member: member({ role: 'projects', projects: body.projects }) } };
     if (method === 'POST' && /\/role$/.test(path)) return { status: 200, body: { member: member({ role: body.role }) } };
@@ -38,6 +39,11 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Team', () => {
+  it('shows what the workspace uses against its limits', async () => {
+    render(<TeamView projects={PROJECTS} />);
+    expect((await screen.findByLabelText('What this workspace uses')).textContent).toBe('In use: 3 of 50 projects, 8 of 300 repositories, 1 of 200 open doors.');
+  });
+
   it('lists the owner and the people, with who is invited but has not signed in', async () => {
     render(<TeamView projects={PROJECTS} />);
     expect(await screen.findByText('Olivia Owner')).toBeTruthy();
