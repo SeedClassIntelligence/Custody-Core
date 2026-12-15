@@ -27,6 +27,8 @@ There are **no** invented numbers, customer names, logos, testimonials or rating
 
 ## You must set one thing: the address
 
+The address is **`https://custodycore.site`**: `render.yaml` sets `PUBLIC_URL` to it. The domain itself still has to point at the server (in Render: Settings, Custom Domains; then the DNS record Render shows you at your domain registrar). I cannot do either from here. Also set `APP_URL` to the same address once it works, so invitation and git addresses use it too.
+
 The page writes its own address into the canonical link, the sharing tags and the sitemap. **Set `PUBLIC_URL`** (for example `https://www.yourdomain.com`) in the server's environment. Without it the server uses `APP_URL`, then the address Render gives the service, then the address of the request. Only plain addresses are accepted: a hostile `Host` header cannot be written into the page. Do the same on every deployment, and search engines will then see one consistent address.
 
 After setting it: submit `https://your-address/sitemap.xml` in Google Search Console and Bing Webmaster Tools (that needs your accounts; I cannot do it), and check the sharing image with a link preview.
