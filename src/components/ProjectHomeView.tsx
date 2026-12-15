@@ -3,6 +3,7 @@ import { FolderLock, DoorOpen, Plus, ArrowRight, AlertCircle, Database, Loader2 
 import { Project, CustodyEvent } from '../types/custody';
 import { formatHash } from '../utils/crypto';
 import { StrictProtocolCard } from './StrictProtocolCard';
+import { SiteCard } from './SiteCard';
 import { fetchGitHubRepositories, GitHubRepository, GitHubStatus, ServerDoor } from '../utils/api';
 
 interface ProjectHomeViewProps {
@@ -396,6 +397,8 @@ export const ProjectHomeView: React.FC<ProjectHomeViewProps> = ({
       </div>
 
       <StrictProtocolCard projectId={project.id} projectName={project.name} canChange={canChangeProtocol} />
+
+      <SiteCard project={project} canChange={canChangeProtocol} />
 
       <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 space-y-4 shadow-xl">
         <div className="flex items-center justify-between border-b border-zinc-800 pb-3">

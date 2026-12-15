@@ -86,3 +86,6 @@ $$;
 
 -- Supabase's built-in REST API is closed to all of the above by server/lockdown.sql, which runs after this file
 -- (and inside every migration).
+
+-- Sites (migration 026): taking a custom address off a site, and disconnecting Cloudflare, delete rows.
+GRANT DELETE ON TABLE site_domain, cloudflare_connection TO custody_app;
