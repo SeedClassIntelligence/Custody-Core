@@ -27,10 +27,19 @@ They are added to the session's **prohibited paths**, which always win over the 
 
 Turning the switch **off** does not loosen a session that was requested while it was on: its stored list keeps the paths (the stricter rule stays). Close such a session and request a new one if that is what you want.
 
+## The switch on the project page
+
+The project's home page has a **Strict protocol** card: whether it is on, what it does and which files it covers. Turning it on asks first; turning it off is one click, with a note that sessions already requested keep the stricter rule. Only the owner or an admin of the workspace sees the buttons; project-only admins and viewers see the state and who can change it. The same switch is available on the API (`GET`/`POST /api/v1/projects/:id/strict-protocol`). Tests: `tests/strict_protocol_screen.test.tsx`; the card is also part of `npm run layout:check`.
+
+## Doors (outside developers)
+
+With the switch on, a push through a door is also refused if any commit it adds touches one of these paths (every new commit is checked, not only the tip, so a file added and removed again still counts; merges are compared with all their parents). The developer's git shows the paths, nothing reaches GitHub, and the project record gets a `git.push_rejected` event with reason `protocol_path` and the paths. It is read at every push, so switching on reaches a door that is already open. If the check cannot run, the push is refused (it fails closed). With the switch off, doors behave as before. Unlike sessions, a door's developer can still *read* these files in their clone; only changing them is refused.
+
+Test: `tests/git_gateway.test.ts` (off accepts; on refuses with the path, nothing on GitHub, clean push still works). Removing either the router's switch or the hook's refusal fails it.
+
 ## What is not built yet (so what this does not protect)
 
-- **Doors** (outside developers). Their pushes go through a separate hook that checks only the branch name and secrets, not paths. Protecting these paths there needs a change to that hook, and is not part of step 1.
-- **The gate evidence** (`forge.gate`), **holds**, **the overlay in the agent's copy**, **the screens**, and the **reliability record**: steps 2 to 5 of the design.
+- **The gate evidence** (`forge.gate`), **holds**, **the overlay in the agent's copy**, **the screens beyond this switch**, and the **reliability record**: steps 2 to 5 of the design.
 - It does not stop an agent from reading or sending anything it *is* allowed to read.
 - Because the protocol paths are *prohibited*, not merely read-only, a project's own `CLAUDE.md`, `AGENTS.md` and `.github/workflows` are also hidden from the agent's copy. That follows the design note as written; making them read-only for the agent instead is a small change if you prefer it.
 
