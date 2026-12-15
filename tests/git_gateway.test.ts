@@ -294,6 +294,42 @@ describe('Git gateway (doors, credentials, branch policy, secret scan, GitHub fo
       expect(pushed.payload.updates[0]).toMatchObject({ ref: `refs/heads/${branch}`, new: head });
     });
 
+    it('strict protocol: refuses a push that touches the protocol files (even added and removed again), and lets the switch decide', async () => {
+      const clone = path.join(work, 'clone');
+      const base = gitLocal(['rev-parse', 'HEAD'], clone).out.trim().split('\n')[0];
+      const branch = `door/${doorId}/protocol-probe`;
+      const setSwitch = (on: boolean) => db.query('UPDATE project SET strict_protocol = $2 WHERE id = $1', [projectId, on]);
+      try {
+        // Switch off: a push touching them is accepted as before.
+        commit(clone, 'CLAUDE.md', 'rules\n', 'Add CLAUDE.md');
+        const off = await gitc(['push', 'origin', `HEAD:${branch}-off`], clone);
+        expect(off.code, off.out).toBe(0);
+        gitLocal(['reset', '--hard', base], clone);
+
+        // Switch on: refused, naming the files, nothing reaches GitHub, and a clean push still works.
+        await setSwitch(true);
+        commit(clone, 'src/ok.txt', 'fine\n', 'Ordinary change');
+        commit(clone, '.github/workflows/ci.yml', 'name: x\n', 'Add workflow');
+        gitLocal(['rm', '-q', '.github/workflows/ci.yml'], clone);
+        gitLocal(['-c', 'user.name=Dev', '-c', 'user.email=dev@example.com', 'commit', '--quiet', '-m', 'Remove it again'], clone);
+        const on = await gitc(['push', 'origin', `HEAD:${branch}`], clone);
+        expect(on.code).not.toBe(0);
+        expect(on.out).toContain('strict protocol');
+        expect(on.out).toContain('.github/workflows/ci.yml');
+        expect(upstreamRef(standIn, APP, `refs/heads/${branch}`)).toBeNull();
+        const rejected = (await actions()).filter((e) => e.action === 'git.push_rejected').at(-1);
+        expect(rejected.payload).toMatchObject({ reason: 'protocol_path', paths: ['.github/workflows/ci.yml'], path_count: 1 });
+
+        gitLocal(['reset', '--hard', base], clone);
+        commit(clone, 'src/ok2.txt', 'fine\n', 'Another ordinary change');
+        const clean = await gitc(['push', 'origin', `HEAD:${branch}-clean`], clone);
+        expect(clean.code, clean.out).toBe(0);
+        gitLocal(['reset', '--hard', base], clone);
+      } finally {
+        await setSwitch(false);
+      }
+    });
+
     it('refuses a push that contains a secret, even if a later commit removes it, and never records the secret', async () => {
       const clone = path.join(work, 'clone');
       const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });

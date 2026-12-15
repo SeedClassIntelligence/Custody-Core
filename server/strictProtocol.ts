@@ -13,7 +13,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** What switching it on does today, in plain words, for the screens and the API. */
 export const EFFECTS = [
-  'Automated sessions cannot read or write the protocol\'s own files (the paths listed here): they are added to every session\'s prohibited paths.'
+  'Automated sessions cannot read or write the protocol\'s own files (the paths listed here): they are added to every session\'s prohibited paths.',
+  'Outside developers\' pushes through a door are refused if they change those files.'
 ] as const;
 
 export class StrictProtocolError extends Error {

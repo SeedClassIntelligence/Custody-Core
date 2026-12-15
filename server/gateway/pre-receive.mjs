@@ -3,6 +3,7 @@
 // git runs this while the pushed objects are still in quarantine (not yet part of the mirror). Any non-zero exit
 // refuses the whole push, and nothing reaches GitHub. In order:
 //   1. every pushed ref must be a branch under refs/heads/door/<door id>/ (no tags, no other branches);
+//   1b. only when the project's strict protocol is on: no commit may touch the protocol's own files (CUSTODY_PROTOCOL_PATHS);
 //   2. the new commits are scanned for secrets with gitleaks; any finding refuses the push;
 //   3. the push is forwarded to GitHub atomically, each ref leased to the value the mirror had, so a change on
 //      GitHub since the last refresh is never overwritten. If GitHub refuses, the developer's push fails too.
@@ -60,6 +61,40 @@ if (outside.length > 0) {
     ...outside.map((u) => `  not allowed: ${u.ref.replace(/^refs\/heads\//, '')}`),
     `For example: git push origin HEAD:door/${doorId}/my-change`
   ], { refs: outside.map((u) => u.ref) });
+}
+
+// 1b. Strict protocol: the protocol's own files are not for outside developers' pushes. Off unless the server asks for it.
+if (env.CUSTODY_PROTOCOL_PATHS) {
+  const tipsForCheck = updates.filter((u) => u.new !== ZERO).map((u) => u.new);
+  if (tipsForCheck.length > 0) {
+    if (!env.CUSTODY_TSX || !env.CUSTODY_PROTOCOL_CHECK || !env.CUSTODY_NODE) {
+      refuse('gateway_misconfigured', ['The gateway cannot run its protocol check, so no push can be accepted.']);
+    }
+    const check = spawnSync(env.CUSTODY_NODE, ['--import', env.CUSTODY_TSX, env.CUSTODY_PROTOCOL_CHECK], {
+      encoding: 'utf8',
+      timeout: 2 * 60 * 1000,
+      maxBuffer: 16 * 1024 * 1024,
+      env: { ...env, CUSTODY_PROTOCOL_TIPS: JSON.stringify(tipsForCheck) }
+    });
+    if (check.status === 43) {
+      let hits = [];
+      try {
+        hits = JSON.parse(check.stdout);
+      } catch {
+        hits = [];
+      }
+      const paths = [...new Set(hits.map((h) => String(h.path)))].slice(0, 50);
+      refuse('protocol_path', [
+        'This project has the strict protocol on, and this push changes files that belong to it:',
+        ...paths.map((p) => `  ${p}`),
+        'Those files can only be changed by the project owner. Remove these changes from your commits and push again.'
+      ], { paths, path_count: new Set(hits.map((h) => String(h.path))).size });
+    }
+    if (check.status !== 0) {
+      process.stderr.write(`${(check.stderr || '').slice(-2000)}\n`);
+      refuse('protocol_check_failed', ['The protocol check could not run on this push, so it was not accepted. Try again.']);
+    }
+  }
 }
 
 // 2. Secret scan of every commit the push adds (reachable from the new tips, not from anything already here).
