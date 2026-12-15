@@ -9,6 +9,8 @@ import { getDbPool, insertEvent } from '../db';
 import { ProviderError, ProviderNotConfigured, githubRef, providerFor } from '../repositoryProvider';
 import '../githubProvider';
 import { findScanner } from './scanner';
+import { PROTOCOL_PATHS } from '../protocolPaths';
+import { findTsxLoader } from './sessionRouter';
 import { UpstreamError, gitEnv, mirrorPath, refreshMirror, withMirrorLock } from './mirror';
 
 /**
@@ -25,6 +27,7 @@ import { UpstreamError, gitEnv, mirrorPath, refreshMirror, withMirrorLock } from
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const HOOK_SCRIPT = path.join(here, 'pre-receive.mjs');
+const PROTOCOL_CHECK = path.join(here, 'door-protocol-check.ts');
 const ROUTE = /^\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/(info\/refs|git-upload-pack|git-receive-pack)$/;
 
 export const TOKEN_PREFIX = 'ccg_';
@@ -64,6 +67,7 @@ interface DoorAccess {
   repositoryId: string;
   fullName: string;
   access: 'read' | 'write';
+  strictProtocol: boolean;
 }
 
 type Lookup = { ok: true; access: DoorAccess } | { ok: false; status: number; message: string };
@@ -73,7 +77,7 @@ async function lookup(token: string, doorId: string, fullName: string): Promise<
   if (!db) return { ok: false, status: 503, message: 'The gateway database is not connected.' };
   const r = await db.query(
     `SELECT gc.id AS credential_id, gc.last_used_at, d.id AS door_id, d.status, d.expires_at, d.project_id,
-            d.developer_email, gi.installation_id, now() AS now
+            d.developer_email, gi.installation_id, p.strict_protocol, now() AS now
        FROM gateway_credential gc
        JOIN door d ON d.id = gc.door_id
        JOIN project p ON p.id = d.project_id
@@ -110,7 +114,8 @@ async function lookup(token: string, doorId: string, fullName: string): Promise<
       installationId: Number(row.installation_id),
       repositoryId: repo.rows[0].id,
       fullName: repo.rows[0].full_name,
-      access: repo.rows[0].access
+      access: repo.rows[0].access,
+      strictProtocol: row.strict_protocol === true
     }
   };
 }
@@ -276,6 +281,9 @@ gatewayRouter.use(async (req, res) => {
 
   // A push: one at a time per mirror, through the pre-receive hook, which reports back through a file.
   const scanner = findScanner();
+  // With the strict protocol on, the hook also checks the pushed commits against the protocol's files (fails closed without the loader).
+  const tsx = a.strictProtocol ? findTsxLoader() : null;
+  if (a.strictProtocol && !tsx) return deny(res, 503, 'The gateway cannot run its push check (the runtime loader is missing), so no push can be accepted.');
   const resultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'custody-push-'));
   const resultFile = path.join(resultDir, 'result.json');
   // The push's outcome is recorded before the developer's git sees the end of the response.
@@ -294,6 +302,7 @@ gatewayRouter.use(async (req, res) => {
       await record(a, 'git.push_rejected', {
         reason: outcome.reason,
         updates: refs,
+        ...(outcome.paths ? { paths: outcome.paths, path_count: outcome.path_count } : {}),
         ...(outcome.findings ? { findings: outcome.findings, finding_count: outcome.finding_count } : {}),
         ...(outcome.scanner ? { scanner: outcome.scanner } : {}),
         ...(outcome.upstream_detail ? { upstream_detail: outcome.upstream_detail } : {})
@@ -313,6 +322,7 @@ gatewayRouter.use(async (req, res) => {
           CUSTODY_UPSTREAM_URL: upstream,
           CUSTODY_UPSTREAM_AUTH: authHeader,
           CUSTODY_RESULT_FILE: resultFile,
+          ...(tsx ? { CUSTODY_TSX: tsx, CUSTODY_PROTOCOL_CHECK: PROTOCOL_CHECK, CUSTODY_PROTOCOL_PATHS: JSON.stringify(PROTOCOL_PATHS) } : {}),
           ...(scanner ? { CUSTODY_GITLEAKS: scanner.path, CUSTODY_GITLEAKS_VERSION: scanner.version } : {})
         },
         recordOutcome

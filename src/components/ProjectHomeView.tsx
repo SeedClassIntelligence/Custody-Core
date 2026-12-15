@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { FolderLock, DoorOpen, Plus, ArrowRight, AlertCircle, Database, Loader2 } from 'lucide-react';
 import { Project, CustodyEvent } from '../types/custody';
 import { formatHash } from '../utils/crypto';
+import { StrictProtocolCard } from './StrictProtocolCard';
 import { fetchGitHubRepositories, GitHubRepository, GitHubStatus, ServerDoor } from '../utils/api';
 
 interface ProjectHomeViewProps {
@@ -19,6 +20,8 @@ interface ProjectHomeViewProps {
   onAddRepositories: (fullNames: string[]) => Promise<void>;
   onCheckLock: (repositoryId: string) => Promise<void>;
   onSelectDoor: (doorId: string) => void;
+  /** The owner or a workspace admin: the only ones who may change the strict protocol. */
+  canChangeProtocol?: boolean;
 }
 
 /** One repository's lock state, as last read back from GitHub, with a button to check it again. */
@@ -287,7 +290,8 @@ export const ProjectHomeView: React.FC<ProjectHomeViewProps> = ({
   onConnectGitHub,
   onAddRepositories,
   onCheckLock,
-  onSelectDoor
+  onSelectDoor,
+  canChangeProtocol = false
 }) => {
   if (!project) {
     return (
@@ -390,6 +394,8 @@ export const ProjectHomeView: React.FC<ProjectHomeViewProps> = ({
           <p className="text-[11px] text-zinc-500">Sandboxed developer workspaces: not connected yet.</p>
         </div>
       </div>
+
+      <StrictProtocolCard projectId={project.id} canChange={canChangeProtocol} />
 
       <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 space-y-4 shadow-xl">
         <div className="flex items-center justify-between border-b border-zinc-800 pb-3">

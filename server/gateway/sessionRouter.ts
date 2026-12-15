@@ -50,7 +50,7 @@ export function pushLimits(e: NodeJS.ProcessEnv = process.env) {
 }
 
 /** The loader that lets node run the hook (TypeScript) as its own process. Found next to this project's dependencies. */
-function findTsxLoader(): string | null {
+export function findTsxLoader(): string | null {
   let dir = here;
   for (let i = 0; i < 8; i++) {
     const candidate = path.join(dir, 'node_modules', 'tsx', 'dist', 'esm', 'index.mjs');

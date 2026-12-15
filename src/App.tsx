@@ -371,6 +371,7 @@ function Workspace({ auth }: { auth: AuthInfo }) {
             onConnectGitHub={connectGitHub}
             onAddRepositories={handleAddRepositories}
             onCheckLock={handleCheckLock}
+            canChangeProtocol={!myAccess.role || myAccess.role === 'owner' || myAccess.role === 'admin'}
             onSelectDoor={(id) => {
               setSelectedDoorId(id);
               setCurrentTab('door_details');
