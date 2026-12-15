@@ -4,6 +4,7 @@ import { getDbPool, insertEvent } from './db';
 import { creatorOf } from './auth';
 import { principalOf, requireScope, type AuthenticatedPrincipal } from './servicePrincipalAuth';
 import { evaluateEvidence, type Evaluation } from './evidence';
+import { openHolds } from './holds';
 import { attestationsFor } from './attestation';
 import { discardSessionFiles, revokeSessionCredentials } from './sessionCredentials';
 import { ProviderError, ProviderNotConfigured, githubRef, providerFor } from './repositoryProvider';
@@ -106,6 +107,14 @@ function notReady(e: Evaluation): PromotionError {
   return new PromotionError(422, `The evidence for this commit is not ready (${open.join(', ') || 'no commit'}).`, 'evidence_not_ready', { evaluation: e });
 }
 
+/** Open holds stop a promotion: they are questions the agent may not answer for itself (docs/HOLDS.md). */
+async function refuseIfHeld(c: pg.Pool | pg.PoolClient, sessionId: string): Promise<void> {
+  const held = await openHolds(c, sessionId);
+  if (held.length) {
+    throw new PromotionError(422, `This session has ${held.length} open hold${held.length === 1 ? '' : 's'}. The project's owner or an admin must answer ${held.length === 1 ? 'it' : 'them'} first.`, 'open_holds', { holds: held });
+  }
+}
+
 export async function requestPromotion(pool: pg.Pool, actor: Actor, sessionId: string, commitParam: unknown, projectId?: string) {
   if (commitParam !== undefined && commitParam !== null && (typeof commitParam !== 'string' || !HEX40.test(commitParam))) {
     throw new PromotionError(400, 'commit must be a full 40-character lowercase commit id.', 'invalid');
@@ -123,6 +132,7 @@ export async function requestPromotion(pool: pg.Pool, actor: Actor, sessionId: s
 
   const evaluation = await evaluateEvidence(pool, s.id, commit);
   if (!evaluation.ready) throw notReady(evaluation);
+  await refuseIfHeld(pool, s.id);
   const attestations = (await attestationsFor(pool, s.id, commit)).attestations.filter((a) => a.authority.active).map((a) => ({ id: a.id, claim: a.claim, authority_id: a.authority.id }));
 
   return inTransaction(pool, async (c) => {
@@ -191,6 +201,7 @@ export async function approvePromotion(pool: pg.Pool, creatorId: string, project
     if (r.session_status !== 'active' && r.session_status !== 'awaiting_evidence') throw new PromotionError(409, `The session is ${r.session_status}; only a running session can be promoted.`, 'not_running');
     const evaluation = await evaluateEvidence(c, r.work_session_id, r.commit_hash);
     if (!evaluation.ready) throw notReady(evaluation);
+    await refuseIfHeld(c, r.work_session_id);
     const row = (await c.query(`UPDATE promotion_request SET status = 'approved', approved_by = $2, approved_at = now(), decided_at = now() WHERE id = $1 RETURNING *`, [id, `creator:${creatorId}`])).rows[0];
     await insertEvent(
       { project_id: projectId, actor_type: 'creator', actor_id: creatorId, action: 'promotion.approved', subject_type: 'work_session', subject_id: r.work_session_id, payload: { promotion_id: id, commit: r.commit_hash, approved_by: `creator:${creatorId}` } },
@@ -231,6 +242,7 @@ async function executePromotion(pool: pg.Pool, id: string) {
   if (p.session_status !== 'active' && p.session_status !== 'awaiting_evidence') return failPromotion(pool, p, 'session_not_running', 'The session is no longer running.');
 
   const evaluation = await evaluateEvidence(pool, p.work_session_id, p.commit_hash);
+  if ((await openHolds(pool, p.work_session_id)).length) return failPromotion(pool, p, 'open_holds', 'A hold was raised on this session after it was approved. Answer it, then approve again.');
   if (!evaluation.ready) return failPromotion(pool, p, 'evidence_not_ready', 'The evidence is no longer ready (it may have become stale, or its issuer or key was revoked).');
   if (p.installation_id === null) return failPromotion(pool, p, 'provider_unavailable', "The project's repository connection is missing.");
 

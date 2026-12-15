@@ -51,7 +51,7 @@ describe('Connecting an agent', () => {
     const id = r.body.agent.id;
     // Stored exactly as chosen: ordinary scopes, one project, nothing that approves, promotes or manages.
     const row = (await db.query('SELECT allowed_scopes, allowed_project_ids, environment FROM service_principal WHERE id = $1', [id])).rows[0];
-    expect(row.allowed_scopes.sort()).toEqual(['repositories:push-session', 'work-sessions:close-own', 'work-sessions:read', 'work-sessions:request']);
+    expect(row.allowed_scopes.sort()).toEqual(['holds:raise', 'repositories:push-session', 'work-sessions:close-own', 'work-sessions:read', 'work-sessions:request']);
     expect(row.allowed_project_ids).toEqual([projectA]);
     // Not yet seen; then it signs in, and the owner can see that it reached us.
     expect((await h.api(creator, 'GET', `/agents/${id}`)).body.agent.last_seen_at).toBeNull();

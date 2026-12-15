@@ -226,3 +226,26 @@ export async function verifySnapshot(projectId: string, snapshotId: string): Pro
   if (res.ok || res.status === 409) return body;
   throw new Error(body.error || `Checking the backup failed (server returned ${res.status}).`);
 }
+
+// --- Holds (docs/HOLDS.md) ------------------------------------------------------------------------------------------
+
+export interface Hold {
+  id: string;
+  work_session_id: string;
+  source: 'agent' | 'protocol_path_refused' | 'gate_failed';
+  raised_by: { kind: 'agent' | 'server'; principal_id?: string };
+  reason: string;
+  subject_commit: string | null;
+  status: 'open' | 'cleared';
+  created_at: string;
+  cleared_at: string | null;
+  clear_note: string | null;
+  cleared_by: { creator_id: string; member: string | null } | null;
+}
+export async function fetchHolds(projectId: string, opts: { sessionId?: string; status?: 'open' | 'cleared' } = {}): Promise<Hold[]> {
+  const q = new URLSearchParams();
+  if (opts.sessionId) q.set('session_id', opts.sessionId);
+  if (opts.status) q.set('status', opts.status);
+  return (await jsonOrThrow(await authFetch(`/api/v1/projects/${projectId}/holds${q.size ? `?${q}` : ''}`), 'Loading holds')).holds ?? [];
+}
+export const clearHold = (projectId: string, sid: string, holdId: string, note: string) => post(wsUrl(projectId, sid, `/holds/${holdId}/clear`), 'Answering the hold', { note: note.trim() });

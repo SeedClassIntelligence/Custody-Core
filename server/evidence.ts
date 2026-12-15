@@ -7,6 +7,7 @@ import { creatorOf } from './auth';
 import { contextProblem } from './externalContext';
 import { principalOf, requireScope, verifySignature, type AuthenticatedPrincipal } from './servicePrincipalAuth';
 import { scanTextForSecrets } from './textScan';
+import { raiseServerHold } from './holds';
 
 /**
  * Evidence (docs/integration/PHASE6_DESIGN.md; gate CL-12).
@@ -309,6 +310,11 @@ export async function submitEvidence(pool: pg.Pool, principal: AuthenticatedPrin
       },
       c
     );
+    // A failing independent check in a project with the strict protocol on is a question for the owner, not just a missing pass: it raises a hold.
+    if (evidence_type === 'forge.gate' && status === 'fail') {
+      const strict = (await c.query('SELECT strict_protocol FROM project WHERE id = $1', [s.project_id])).rows[0]?.strict_protocol === true;
+      if (strict) await raiseServerHold(c, { sessionId: s.id, projectId: s.project_id, source: 'gate_failed', commit: subject_commit, reason: `The independent check reported a failure for commit ${subject_commit.slice(0, 12)}.` });
+    }
     return { created: true, submission: submissionView(row) };
   });
 }

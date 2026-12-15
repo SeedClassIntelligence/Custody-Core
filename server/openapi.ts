@@ -151,6 +151,12 @@ const schemas: J = {
     },
     ['session_id', 'git_url', 'credential']
   ),
+  Hold: obj({
+    id: ref('Uuid'), work_session_id: ref('Uuid'), source: { type: 'string', enum: ['agent', 'protocol_path_refused', 'gate_failed'] },
+    raised_by: obj({ kind: { type: 'string', enum: ['agent', 'server'] }, principal_id: ref('Uuid') }, ['kind']), reason: str({ maxLength: 2000 }), subject_commit: nullable(ref('Sha1')),
+    status: { type: 'string', enum: ['open', 'cleared'] }, created_at: ref('Timestamp'), cleared_at: nullable(ref('Timestamp')), clear_note: nullable(str())
+  }, ['id', 'work_session_id', 'source', 'reason', 'status']),
+  HoldRequest: obj({ reason: str({ minLength: 1, maxLength: 2000, description: 'Plain text: what you need answered. It goes into the project\'s permanent record, so it is checked for secrets first.' }) }, ['reason']),
   SessionCommits: obj({ session_id: ref('Uuid'), commits: arr(obj({ view_sha: ref('Sha1'), real_sha: ref('Sha1'), parent_view_sha: ref('Sha1'), declared_author: str(), created_at: ref('Timestamp') })) }),
   EvidenceSubmission: obj(
     {
@@ -257,6 +263,14 @@ const paths: J = {
       parameters: [ID], responses: { '200': ok('A replacement credential.', ref('SessionCredential')), '201': ok('Prepared; the credential is shown once.', ref('SessionCredential')), ...errors('Unauthorized', 'Forbidden', 'NotFound', 'Conflict', 'Unprocessable', 'TooMany', 'Unavailable') }
     })
   },
+  '/api/v2/work-sessions/{id}/holds': {
+    post: op('raiseHold', 'Raise a hold: a question this session may not answer for itself.', ['Work sessions'], MACHINE, {
+      description: 'Scope `holds:raise`; only the principal that requested the session. While any hold on a session is open, promotion is refused (422 `open_holds`). Only the project\'s owner or an admin can clear one, in the app; no machine route clears a hold, including this principal\'s. The server also raises holds itself: when a push is refused for touching the strict protocol\'s files, and when the independent check reports a failure.',
+      parameters: [ID], requestBody: { required: true, content: { 'application/json': { schema: ref('HoldRequest') } } },
+      responses: { '201': ok('Raised.', obj({ hold: ref('Hold') })), ...errors('BadRequest', 'Unauthorized', 'Forbidden', 'NotFound', 'Conflict', 'TooMany', 'Unavailable') }
+    }),
+    get: op('listHolds', 'The holds on a session this principal requested, open and cleared.', ['Work sessions'], MACHINE, { description: 'Scope `work-sessions:read`.', parameters: [ID], responses: { '200': ok('The holds.', obj({ holds: arr(ref('Hold')) })), ...errors('Unauthorized', 'Forbidden', 'NotFound') } })
+  },
   '/api/v2/work-sessions/{id}/commits': {
     get: op('listSessionCommits', 'Which real commit each pushed commit became.', ['Work sessions'], MACHINE, { description: 'Scope `work-sessions:read`.', parameters: [ID], responses: { '200': ok('The pairs.', ref('SessionCommits')), ...errors('Unauthorized', 'Forbidden', 'NotFound') } })
   },
@@ -311,6 +325,19 @@ const paths: J = {
   },
   '/api/v1/projects/{id}/work-sessions/{sid}/evidence': {
     get: op('ownerGetEvidence', 'The session\'s evidence and its evaluation.', ['Owner'], OWNER, { parameters: [PROJECT, SID, COMMIT_QUERY], responses: { '200': ok('The report.', ref('EvidenceReport')), ...errors('BadRequest', 'Unauthorized', 'NotFound', 'Unprocessable') } })
+  },
+  '/api/v1/projects/{id}/holds': {
+    get: op('ownerListHolds', 'The project\'s holds (questions its automated sessions may not answer for themselves).', ['Owner'], OWNER, {
+      parameters: [PROJECT, { name: 'status', in: 'query', schema: { type: 'string', enum: ['open', 'cleared'] } }, { name: 'session_id', in: 'query', schema: ref('Uuid') }],
+      responses: { '200': ok('The holds, newest first (at most 200).', obj({ holds: arr(ref('Hold')) })), ...errors('BadRequest', 'Unauthorized', 'NotFound') }
+    })
+  },
+  '/api/v1/projects/{id}/work-sessions/{sid}/holds/{hid}/clear': {
+    post: op('ownerClearHold', 'Answer and clear a hold.', ['Owner'], OWNER, {
+      description: 'The project\'s owner or an admin only (a viewer is refused). A note is required. A hold is cleared once; no machine route can clear one.',
+      parameters: [PROJECT, SID, { name: 'hid', in: 'path', required: true, schema: ref('Uuid') }], requestBody: jsonBody(obj({ note: str({ minLength: 1, maxLength: 1000 }) }, ['note'])),
+      responses: { '200': ok('Cleared.', obj({ hold: ref('Hold') })), ...errors('BadRequest', 'Unauthorized', 'Forbidden', 'NotFound', 'Conflict', 'Unavailable') }
+    })
   },
   '/api/v1/projects/{id}/work-sessions/{sid}/attribution': {
     get: op('ownerGetAttribution', 'Attribution for the session\'s commits.', ['Owner'], OWNER, { parameters: [PROJECT, SID], responses: { '200': ok('The contributions.', ref('Attribution')), ...errors('Unauthorized', 'NotFound') } })

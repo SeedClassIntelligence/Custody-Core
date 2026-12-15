@@ -18,11 +18,11 @@ export const MAX_AGENTS_PER_OWNER = 50;
 export const AGENT_PRESETS = {
   propose: {
     label: 'Work on my code',
-    scopes: ['work-sessions:request', 'work-sessions:read', 'work-sessions:close-own', 'repositories:push-session']
+    scopes: ['work-sessions:request', 'work-sessions:read', 'work-sessions:close-own', 'repositories:push-session', 'holds:raise']
   },
   look_only: {
     label: 'Look only',
-    scopes: ['work-sessions:request', 'work-sessions:read', 'work-sessions:close-own']
+    scopes: ['work-sessions:request', 'work-sessions:read', 'work-sessions:close-own', 'holds:raise']
   }
 } as const;
 type Preset = keyof typeof AGENT_PRESETS;
@@ -37,8 +37,12 @@ export class AgentError extends Error {
   }
 }
 
-const presetOf = (scopes: string[]): Preset | 'custom' =>
-  scopes.includes('repositories:push-session') ? 'propose' : (AGENT_PRESETS.look_only.scopes as readonly string[]).every((s) => scopes.includes(s)) && scopes.length === AGENT_PRESETS.look_only.scopes.length ? 'look_only' : 'custom';
+// holds:raise is not part of what tells the two choices apart (agents connected before it existed do not have it).
+const presetOf = (all: string[]): Preset | 'custom' => {
+  const scopes = all.filter((x) => x !== 'holds:raise');
+  const base = (p: Preset) => AGENT_PRESETS[p].scopes.filter((x) => x !== 'holds:raise');
+  return scopes.includes('repositories:push-session') ? 'propose' : base('look_only').every((x) => scopes.includes(x)) && scopes.length === base('look_only').length ? 'look_only' : 'custom';
+};
 
 const agentView = (r: any) => ({
   id: r.id,
