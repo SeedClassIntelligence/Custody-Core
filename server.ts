@@ -34,6 +34,7 @@ import { teamRouter, workspaceGate } from './server/workspace';
 import { listProjects } from './server/projectList';
 import { strictProtocolRouter } from './server/strictProtocol';
 import { gateRouter } from './server/gateEvidence';
+import { enforceQuota, quotaConfigProblems, quotaResponse, usageRouter } from './server/quotas';
 import { apiPerPerson, apiSignInFailures, gitPerAddress, gitPushesPerAddress, gitSignInFailures, heavyPerPerson, ipFlood, machineSignInFailures, mfaPerAddress, rateConfigProblems, trustProxyHops } from './server/rateLimit';
 import { runAsMember } from './server/actingMember';
 import { developerRouter } from './server/developerRoutes';
@@ -145,6 +146,7 @@ const apiRouter = express.Router();
   apiRouter.use('/agents', agentsRouter);
   apiRouter.use('/projects/:id/strict-protocol', strictProtocolRouter);
   apiRouter.use('/projects/:id/gate', gateRouter);
+  apiRouter.use('/usage', usageRouter);
   apiRouter.use('/projects/:id/work-sessions', workSessionsCreatorRouter);
   apiRouter.use('/projects/:id/work-sessions', evidenceCreatorRouter);
   apiRouter.use('/projects/:id/work-sessions', attributionCreatorRouter);
@@ -211,6 +213,8 @@ const apiRouter = express.Router();
     const client = await db.connect();
     try {
       await client.query('BEGIN');
+      await enforceQuota(client, creatorId, 'projects');
+      if (Array.isArray(repositories) && repositories.length) await enforceQuota(client, creatorId, 'repositories', repositories.length);
 
       // Insert Project
       const projRes = await client.query(
@@ -263,6 +267,7 @@ const apiRouter = express.Router();
       });
     } catch (err: any) {
       await client.query('ROLLBACK');
+      if (quotaResponse(res, err)) return;
       serverError(res, err, 'recording a project');
     } finally {
       client.release();
@@ -371,6 +376,8 @@ export async function startServer() {
   // A limit that cannot be read is a limit that is not there: refuse to start, instead of quietly running without it.
   const rateProblems = rateConfigProblems();
   if (rateProblems.length) throw new Error(`Rate limit settings are not valid: ${rateProblems.join('; ')}.`);
+  const quotaProblems = quotaConfigProblems();
+  if (quotaProblems.length) throw new Error(`Quota settings are not valid: ${quotaProblems.join('; ')}.`);
 
   // Try auto-running migrations if DATABASE_URL is provided
   const db = getDbPool();

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Users } from 'lucide-react';
-import { InviteRole, Member, ProjectEntry, Team, fetchTeam, inviteMember, removeMember, setMemberProjects, setMemberRole } from '../utils/teamApi';
+import { InviteRole, Member, ProjectEntry, Team, Usage, fetchTeam, fetchUsage, inviteMember, removeMember, setMemberProjects, setMemberRole } from '../utils/teamApi';
 
 export interface ProjectChoice {
   id: string;
@@ -141,12 +141,16 @@ export const TeamView: React.FC<{ projects?: ProjectChoice[] }> = ({ projects = 
   const [role, setRole] = useState<InviteRole>('viewer');
   const [choice, setChoice] = useState<Choice>({});
   const [busy, setBusy] = useState(false);
+  const [usage, setUsage] = useState<Usage | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const load = useCallback(() => {
     fetchTeam().then((t) => (setTeam(t), setError(null))).catch((e) => setError(e.message));
   }, []);
   useEffect(load, [load]);
+  useEffect(() => {
+    fetchUsage().then(setUsage).catch(() => setUsage(null)); // a nicety: the page works without it
+  }, []);
 
   const mine = team?.me.role;
   const canInvite = mine === 'owner' || mine === 'admin';
@@ -180,6 +184,11 @@ export const TeamView: React.FC<{ projects?: ProjectChoice[] }> = ({ projects = 
           The people who work in this workspace, and which projects each can reach. Everything they do is recorded under their own name. Agents and outside developers are separate: connect them under Agents and Share.
         </p>
       </div>
+      {usage && (
+        <p aria-label="What this workspace uses" className="text-xs text-zinc-400">
+          In use: {usage.projects.used} of {usage.projects.limit} projects, {usage.repositories.used} of {usage.repositories.limit} repositories, {usage.doors.used} of {usage.doors.limit} open doors.
+        </p>
+      )}
       {error && <div className="text-xs text-rose-300 bg-rose-950/40 border border-rose-900 rounded p-3" role="alert">{error}</div>}
       {team && !canInvite && <p className="text-xs text-zinc-400 bg-zinc-900 border border-zinc-800 rounded-lg p-3">You can see the team but not change it. Ask an admin.</p>}
       <ul className="space-y-2">{team?.members.map((m) => <Row key={m.id} m={m} team={team} projects={projects} onChanged={load} />)}</ul>

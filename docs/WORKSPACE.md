@@ -46,7 +46,7 @@ A person invited to a door (an outside developer) is not part of the workspace. 
 
 - A project's role cannot be *lower* than the workspace role: a viewer cannot be hidden from one project (make them "Specific projects" instead).
 - The record of **which person approved** an agent's session or a promotion is the `acting_member` on that event; the session's "sponsor" is the workspace owner.
-- Rate limiting and per-person quotas are not built yet.
+- Rate limits are in `docs/RATE_LIMITS.md` and quotas in `docs/QUOTAS.md`. Quotas are per workspace, not per person.
 - Changing the owner (handing an instance to someone else) is not built.
 
 Tests: `tests/workspace.test.ts` (joining, the private instance, roles, who is recorded, removal), `tests/project_roles.test.ts` (roles per project) and `tests/team_screens.test.tsx`.

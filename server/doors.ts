@@ -2,6 +2,7 @@ import express from 'express';
 import type pg from 'pg';
 import { getDbPool, insertEvent } from './db';
 import { creatorOf } from './auth';
+import { QuotaError, enforceQuota } from './quotas';
 import { GitHubError, GitHubNotConfigured, installationRepositories } from './github';
 import { installationOf } from './githubRoutes';
 import crypto from 'node:crypto';
@@ -39,6 +40,7 @@ async function ownProject(pool: pg.Pool, projectId: string, creatorId: string): 
 }
 
 function fail(res: express.Response, err: any, what: string) {
+  if (err instanceof QuotaError) return res.status(429).json({ error: err.message, code: err.code, quota: err.quota, limit: err.limit });
   if (err instanceof GitHubNotConfigured) return res.status(503).json({ error: err.message });
   if (err instanceof GitHubError) return res.status(502).json({ error: err.message });
   console.error(`[doors] ${what}:`, err?.message ?? err);
@@ -97,6 +99,7 @@ projectExtrasRouter.post('/repositories', async (req, res) => {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      await enforceQuota(client, creator.id, 'repositories', names.length);
       for (const n of names as string[]) {
         const gh = visible.get(n.toLowerCase())!;
         const exists = await client.query('SELECT 1 FROM repository WHERE project_id = $1 AND lower(full_name) = lower($2)', [pid(req), gh.full_name]);
@@ -223,6 +226,7 @@ projectExtrasRouter.post('/doors', async (req, res) => {
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Project not found.' });
     }
+    await enforceQuota(client, creator.id, 'doors');
     const ids = repositories.map((r: any) => r.repository_id);
     const found = await client.query('SELECT id, full_name FROM repository WHERE project_id = $1 AND id = ANY($2::uuid[])', [pid(req), ids]);
     if (found.rowCount !== ids.length) {
