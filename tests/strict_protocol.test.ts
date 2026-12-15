@@ -7,6 +7,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { getAdminPool, getDbPool, runMigrations, verifyServerProjectEvents } from '../server/db';
 import { addPrincipalKey, registerPrincipal } from '../server/servicePrincipals';
 import { PROTOCOL_PATHS, withProtocolPaths } from '../server/protocolPaths';
+import { GATE_SPEC_HASH, gateWorkflow } from '../server/gateEvidence';
 import { forgetInstallationTokens } from '../server/github';
 import { assertPoolTargetsTestDb } from './support/safety';
 import { startHarness, Harness } from './support/apiHarness';
@@ -314,6 +315,177 @@ describe('Strict protocol (step 1)', () => {
       write(dir, 'AGENTS.md', 'new\n');
       commitAll(dir, 'rules');
       expect((await push(s.id, dir)).code).not.toBe(0);
+    });
+  });
+
+  describe('step 2: gate evidence from the owner\'s CI', () => {
+    let ci: { principalId: string; keyId: string; key: TestKey };
+    const gate = (who: any = creator) => h.api(who, 'GET', `/projects/${projectId}/gate`);
+    const connect = async (key: TestKey = newKey('ES256'), who: any = creator) => {
+      const r = await h.api(who, 'POST', `/projects/${projectId}/gate`, { public_key: key.publicJwk });
+      return { r, key };
+    };
+    const evaluation = async (id: string) => (await h.api(creator, 'GET', `/projects/${projectId}/work-sessions/${id}/evidence`)).body.evaluation;
+    const requirementsOf = async (id: string) => (await db.query('SELECT evidence_type, issuer_principal_id, is_required, tied_to_commit, specification_hash, max_age_seconds FROM evidence_requirement WHERE work_session_id = $1', [id])).rows;
+
+    /** Runs the workflow's own signing step, taken out of the generated file, as the CI would: with the key file, on a session branch, for a commit. */
+    function runWorkflowStep(sessionId: string, commit: string, result: string, keyFile: object, branch = `session/${sessionId}/work`) {
+      const yml = gateWorkflow();
+      const m = /node - <<'JS'\n([\s\S]*?)\n {10}JS\n/.exec(yml);
+      expect(m, 'the signing step is in the workflow').toBeTruthy();
+      const script = m![1].split('\n').map((l) => l.replace(/^ {10}/, '')).join('\n');
+      // Asynchronous on purpose: the server under test runs in this same process.
+      return new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
+        const child = spawn('node', ['-'], {
+          env: { PATH: process.env.PATH ?? '', CUSTODY_CI_KEY: JSON.stringify(keyFile), RESULT: result, REPORT_SHA256: crypto.createHash('sha256').update(`log ${result}`).digest('hex'), COMMIT: commit, REF: branch, RUN_URL: 'https://github.com/o/r/actions/runs/1', RETRY_WAIT_SECONDS: '1' }
+        });
+        let stdout = '', stderr = '';
+        child.stdout.on('data', (c) => (stdout += c));
+        child.stderr.on('data', (c) => (stderr += c));
+        const timer = setTimeout(() => child.kill('SIGKILL'), 60_000);
+        child.on('close', (status) => {
+          clearTimeout(timer);
+          resolve({ status, stdout, stderr });
+        });
+        child.stdin.end(script);
+      });
+    }
+    const keyFileFor = (c: typeof ci) => ({ custody_core_url: app.base, principal_id: c.principalId, key_id: c.keyId, algorithm: 'ES256', private_key_jwk: c.key.privateKey.export({ format: 'jwk' }) });
+
+    it('registers the CI as a principal that can only submit evidence for this project, and shows the state', async () => {
+      expect((await gate()).body).toMatchObject({ connected: false, provable: false, ci: null, evidence_type: 'forge.gate' });
+      await sw(true);
+      const { r, key } = await connect();
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
+      ci = { principalId: r.body.principal_id, keyId: r.body.key_id, key };
+      const p = (await db.query('SELECT allowed_scopes, allowed_project_ids, platform_type FROM service_principal WHERE id = $1', [ci.principalId])).rows[0];
+      expect(p).toMatchObject({ allowed_scopes: ['evidence:submit'], allowed_project_ids: [projectId], platform_type: 'ci' });
+      const g = (await gate()).body;
+      expect(g).toMatchObject({ connected: true, provable: true, ci: { principal_id: ci.principalId, status: 'active' } });
+      expect(g.workflow).toContain('name: custody-gate');
+      expect(g.workflow).toContain(GATE_SPEC_HASH);
+      expect(Object.keys(g).sort()).toEqual(['ci', 'connected', 'evidence_type', 'max_age_seconds', 'provable', 'workflow']); // no key material
+      expect(JSON.stringify(r.body)).not.toMatch(/"d"/);
+      const ev = (await db.query(`SELECT payload FROM event WHERE project_id = $1 AND action = 'project.gate_connected'`, [projectId])).rows;
+      expect(ev).toHaveLength(1);
+      expect(ev[0].payload).toMatchObject({ principal_id: ci.principalId, replaced_principal_id: null });
+      expect((await verifyServerProjectEvents(projectId)).isValid).toBe(true);
+    });
+
+    it('is changed only by the owner or a workspace admin, and refuses bad keys', async () => {
+      expect((await h.api(creator, 'POST', `/projects/${projectId}/gate`, { public_key: { kty: 'oct' } })).status).toBe(400);
+      expect((await h.api(creator, 'POST', `/projects/${projectId}/gate`, {})).status).toBe(400);
+      const stranger = await h.newCreator('stranger-gate');
+      expect((await connect(newKey('ES256'), stranger)).r.status).toBe(404);
+      expect((await gate(stranger)).status).toBe(404);
+      const p = { userId: `user-${crypto.randomUUID()}`, email: `viewer-${crypto.randomBytes(3).toString('hex')}@example.com`, displayName: 'v' };
+      expect((await h.api(creator, 'POST', '/team/invitations', { email: p.email, role: 'viewer' })).status).toBe(201);
+      expect((await h.apiAs(p, 'GET', '/team/me')).status).toBe(200);
+      expect((await h.apiAs(p, 'POST', `/projects/${projectId}/gate`, { public_key: newKey('ES256').publicJwk })).body.code).toBe('viewer_read_only');
+      expect((await gate()).body.ci.principal_id).toBe(ci.principalId); // none of that changed anything
+    });
+
+    it('adds the requirement to a new session automatically, pinned to the CI, the spec and a day', async () => {
+      const s = await startSession();
+      expect(await requirementsOf(s.id)).toEqual([{ evidence_type: 'forge.gate', issuer_principal_id: ci.principalId, is_required: true, tied_to_commit: true, specification_hash: GATE_SPEC_HASH, max_age_seconds: 86400 }]);
+      const ev = (await db.query(`SELECT payload FROM event WHERE project_id = $1 AND action = 'work_session.requested' AND subject_id = $2`, [projectId, s.id])).rows[0];
+      expect(ev.payload.evidence_requirements).toEqual([expect.objectContaining({ evidence_type: 'forge.gate', issuer_principal_id: ci.principalId })]);
+    });
+
+    it('refuses a request that names forge.gate itself, and keeps other requirements it asked for', async () => {
+      const own = { type: 'forge.gate', issuer_principal_id: requester.id };
+      const r = await v2('POST', '/work-sessions', {
+        project_id: projectId, repository_id: repoId, executor: { type: 'ai_assistant', display_name: 'Engine' }, sponsor: { type: 'creator', id: creator.id },
+        objective: 'x', base_commit: base, access: { repository: 'read_and_push', allowed_read_paths: ['**'], allowed_write_paths: ['**'], prohibited_paths: [] }, evidence_requirements: [own]
+      });
+      expect(r.status).toBe(422);
+      expect(r.body.error ?? r.body.message ?? JSON.stringify(r.body)).toMatch(/strict protocol/);
+    });
+
+    it('keeps promotion blocked until the CI\'s signed result for that exact commit arrives, then lets the evidence through', async () => {
+      const s = await startSession();
+      const dir = await clone(s.id);
+      write(dir, 'src/lib/b.ts', 'export const b = 5;\n');
+      const c1 = commitAll(dir, 'work');
+      expect((await push(s.id, dir)).code).toBe(0);
+      const real = (await db.query('SELECT real_sha FROM session_commit WHERE work_session_id = $1 ORDER BY created_at DESC', [s.id])).rows[0].real_sha as string;
+      expect(c1).not.toBe('');
+      expect((await evaluation(s.id)).ready).toBe(false);
+      expect((await evaluation(s.id)).requirements[0]).toMatchObject({ evidence_type: 'forge.gate', state: 'missing' });
+      // The owner cannot promote on the agent's say-so.
+      const blocked = await h.api(creator, 'POST', `/projects/${projectId}/work-sessions/${s.id}/promotions`, { commit: real });
+      expect(blocked.status, JSON.stringify(blocked.body)).toBe(422);
+      expect(blocked.body.code).toBe('evidence_not_ready');
+
+      // A failing result is recorded and does not satisfy it.
+      const failed = await runWorkflowStep(s.id, real, 'fail', keyFileFor(ci));
+      expect(failed.status, failed.stdout + failed.stderr).toBe(0);
+      expect((await evaluation(s.id)).requirements[0].state).toBe('failed');
+      // The CI's result for the wrong commit does not count either (it is not a commit this session produced).
+      const wrongCommit = await runWorkflowStep(s.id, base, 'pass', keyFileFor(ci));
+      expect(wrongCommit.stdout).toMatch(/answered 422/);
+
+      // The workflow's own signing step, run as the CI would: accepted, and promotion is allowed.
+      const pass = await runWorkflowStep(s.id, real, 'pass', keyFileFor(ci));
+      expect(pass.status, pass.stdout + pass.stderr).toBe(0);
+      expect(pass.stdout).toMatch(/answered 201/);
+      const ev = await evaluation(s.id);
+      expect(ev.requirements[0].state).toBe('satisfied');
+      expect(ev.ready).toBe(true);
+      const sub = (await db.query(`SELECT issuer_principal_id, status, subject_commit, specification_hash FROM evidence_submission WHERE work_session_id = $1 AND status = 'pass'`, [s.id])).rows;
+      expect(sub).toEqual([{ issuer_principal_id: ci.principalId, status: 'pass', subject_commit: real, specification_hash: GATE_SPEC_HASH }]);
+      const allowed = await h.api(creator, 'POST', `/projects/${projectId}/work-sessions/${s.id}/promotions`, { commit: real });
+      expect(allowed.status, JSON.stringify(allowed.body)).toBe(201);
+    });
+
+    it('does not accept a result from the agent itself, or from a CI key that is not the project\'s', async () => {
+      const s = await startSession();
+      const dir = await clone(s.id);
+      write(dir, 'src/lib/b.ts', 'export const b = 6;\n');
+      commitAll(dir, 'work');
+      expect((await push(s.id, dir)).code).toBe(0);
+      const real = (await db.query('SELECT real_sha FROM session_commit WHERE work_session_id = $1 ORDER BY created_at DESC', [s.id])).rows[0].real_sha as string;
+      // The agent signs with its own principal: it was not asked for this evidence, so it cannot even see the requirement.
+      const own = { ...keyFileFor(ci), principal_id: requester.id, key_id: requester.keyId };
+      const agent = await runWorkflowStep(s.id, real, 'pass', { ...own, private_key_jwk: (requester.key.privateKey.export({ format: 'jwk' }) as any) });
+      expect(agent.status).not.toBe(0);
+      expect((await evaluation(s.id)).ready).toBe(false);
+    });
+
+    it('stops new sessions, rather than dropping the requirement, when the CI is no longer usable, and nothing is required without a CI', async () => {
+      const off = await h.api(creator, 'POST', `/projects/${projectId}/gate/disconnect`, {});
+      expect(off.status).toBe(200);
+      expect(off.body).toMatchObject({ connected: false, provable: false });
+      expect((await db.query('SELECT status FROM service_principal WHERE id = $1', [ci.principalId])).rows[0].status).toBe('revoked');
+      expect((await db.query(`SELECT 1 FROM event WHERE project_id = $1 AND action = 'project.gate_disconnected'`, [projectId])).rowCount).toBe(1);
+      const none = await startSession(); // protocol still on, no CI: "not provable", nothing is asked for
+      expect(await requirementsOf(none.id)).toEqual([]);
+      // A CI that is registered and then revoked behind the project's back must stop new sessions.
+      const { r } = await connect();
+      expect(r.status).toBe(201);
+      await db.query(`UPDATE service_principal SET status = 'suspended' WHERE id = $1`, [r.body.principal_id]);
+      const refused = await v2('POST', '/work-sessions', {
+        project_id: projectId, repository_id: repoId, executor: { type: 'ai_assistant', display_name: 'Engine' }, sponsor: { type: 'creator', id: creator.id },
+        objective: 'x', base_commit: base, access: { repository: 'read_and_push', allowed_read_paths: ['**'], allowed_write_paths: ['**'], prohibited_paths: [] }
+      });
+      expect(refused.status).toBe(422);
+      // Switch off: no requirement even with a CI registered.
+      await sw(false);
+      await db.query(`UPDATE service_principal SET status = 'active' WHERE id = $1`, [r.body.principal_id]);
+      expect(await requirementsOf((await startSession()).id)).toEqual([]);
+    });
+
+    it('replaces the CI on reconnect: the old principal stops working at once', async () => {
+      await sw(true);
+      const first = await connect();
+      const second = await connect();
+      expect(second.r.status).toBe(201);
+      expect((await db.query('SELECT status FROM service_principal WHERE id = $1', [first.r.body.principal_id])).rows[0].status).toBe('revoked');
+      expect((await gate()).body.ci.principal_id).toBe(second.r.body.principal_id);
+      const last = (await db.query(`SELECT payload FROM event WHERE project_id = $1 AND action = 'project.gate_connected' ORDER BY seq DESC LIMIT 1`, [projectId])).rows[0];
+      expect(last.payload.replaced_principal_id).toBe(first.r.body.principal_id);
+      await h.api(creator, 'POST', `/projects/${projectId}/gate/disconnect`, {});
+      await sw(false);
     });
   });
 });

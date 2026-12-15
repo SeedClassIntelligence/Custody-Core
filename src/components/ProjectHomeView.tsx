@@ -395,7 +395,7 @@ export const ProjectHomeView: React.FC<ProjectHomeViewProps> = ({
         </div>
       </div>
 
-      <StrictProtocolCard projectId={project.id} canChange={canChangeProtocol} />
+      <StrictProtocolCard projectId={project.id} projectName={project.name} canChange={canChangeProtocol} />
 
       <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 space-y-4 shadow-xl">
         <div className="flex items-center justify-between border-b border-zinc-800 pb-3">

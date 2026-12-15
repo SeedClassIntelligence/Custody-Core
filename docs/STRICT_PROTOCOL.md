@@ -37,9 +37,24 @@ With the switch on, a push through a door is also refused if any commit it adds 
 
 Test: `tests/git_gateway.test.ts` (off accepts; on refuses with the path, nothing on GitHub, clean push still works). Removing either the router's switch or the hook's refusal fails it.
 
+## The independent check (step 2)
+
+The agent's word that the work is fine is not evidence. With the protocol on, your own CI runs the Forge gate and reports a **signed** result, and promotion stays blocked until it does.
+
+- **Setup** (the card on the project page, "Independent check"): your browser makes a key and sends only the public half; Custody Core registers it as a *CI principal* that can do exactly one thing, submit evidence for this project. You get a key file (add it to your repository as the secret `CUSTODY_CI_KEY`) and a workflow file (add it yourself at `.github/workflows/custody-gate.yml`; Custody Core's GitHub App is never given permission to write workflows).
+- **What the workflow does:** on every push to a `session/**` branch it runs the **default branch's** copy of Forge's gate on the pushed commit (so the branch cannot change the rules it is judged by) in a job that holds no key, then a second job, that runs no project code, signs the result for that exact commit and sends it as `forge.gate` evidence (pass, fail or inconclusive).
+- **What the server does:** every new automated session of the project is asked for `forge.gate` evidence from that CI principal automatically (required, tied to the commit, at most a day old). It uses the existing evidence checks (signature, commit produced by this session, never replaced), so a pass for another commit, from another principal, or from the agent itself does not count. A request that names `forge.gate` itself is refused. If the CI principal is revoked or suspended, new sessions are refused rather than silently losing the requirement.
+- **Promotion:** the existing evidence-gated promotion keeps it blocked (`evidence_not_ready`) until a passing result for that commit is on record.
+- **No CI connected:** nothing is required and the card says plainly that the protocol is on but not provable.
+- **Recorded:** `project.gate_connected` (with the replaced principal, if any) and `project.gate_disconnected`; replacing or disconnecting revokes the old CI principal at once.
+
+Limits, stated plainly: this does not make the gate itself trustworthy. If your repository lets anyone merge changes to the workflow or `.forge/`, the check proves little (the card asks you to require review for those, which only GitHub can enforce). "Done" means "the repository's own Forge gate passes"; letting you approve a specification of your own is a later step. Sessions requested before a CI was connected keep the requirements they were created with.
+
+Tests: `tests/strict_protocol.test.ts` ("step 2"), which runs the workflow's own signing step, taken out of the generated file, against the real server, and `tests/strict_protocol_screen.test.tsx` for the setup steps.
+
 ## What is not built yet (so what this does not protect)
 
-- **The gate evidence** (`forge.gate`), **holds**, **the overlay in the agent's copy**, **the screens beyond this switch**, and the **reliability record**: steps 2 to 5 of the design.
+- **Holds**, **the overlay in the agent's copy**, **the screens beyond this switch**, and the **reliability record**: steps 3 to 5 of the design.
 - It does not stop an agent from reading or sending anything it *is* allowed to read.
 - Because the protocol paths are *prohibited*, not merely read-only, a project's own `CLAUDE.md`, `AGENTS.md` and `.github/workflows` are also hidden from the agent's copy. That follows the design note as written; making them read-only for the agent instead is a small change if you prefer it.
 

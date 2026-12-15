@@ -11,6 +11,7 @@ import { snapshotsRouter } from '../../server/snapshotRoutes';
 import { historyRouter } from '../../server/history';
 import { agentsRouter } from '../../server/agents';
 import { strictProtocolRouter } from '../../server/strictProtocol';
+import { gateRouter } from '../../server/gateEvidence';
 import { applyActor, resolveActor, teamRouter, workspaceGate } from '../../server/workspace';
 import { runAsMember } from '../../server/actingMember';
 import { listProjects } from '../../server/projectList';
@@ -70,6 +71,7 @@ export async function startHarness(): Promise<Harness> {
   api.use('/projects/:id/repositories', historyRouter);
   api.use('/agents', agentsRouter);
   api.use('/projects/:id/strict-protocol', strictProtocolRouter);
+  api.use('/projects/:id/gate', gateRouter);
   api.use('/projects/:id/work-sessions', workSessionsCreatorRouter);
   api.use('/projects/:id/work-sessions', evidenceCreatorRouter);
   api.use('/projects/:id/work-sessions', attributionCreatorRouter);

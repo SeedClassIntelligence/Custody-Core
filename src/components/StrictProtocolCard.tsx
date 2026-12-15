@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ShieldCheck, Loader2 } from 'lucide-react';
+import { GateSetup } from './GateSetup';
 import { StrictProtocol, fetchStrictProtocol, setStrictProtocol } from '../utils/strictProtocolApi';
 
 /**
@@ -7,7 +8,7 @@ import { StrictProtocol, fetchStrictProtocol, setStrictProtocol } from '../utils
  * effects); turning it off is one click, and the card says that sessions already requested keep the stricter rule.
  * Only the owner or a workspace admin can change it; everyone else sees the state.
  */
-export const StrictProtocolCard: React.FC<{ projectId: string; canChange: boolean }> = ({ projectId, canChange }) => {
+export const StrictProtocolCard: React.FC<{ projectId: string; projectName?: string; canChange: boolean }> = ({ projectId, projectName = '', canChange }) => {
   const [state, setState] = useState<StrictProtocol | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -111,6 +112,7 @@ export const StrictProtocolCard: React.FC<{ projectId: string; canChange: boolea
               <p className="text-xs text-zinc-400">Sessions already requested while it was on keep the stricter rule. Close them and request new ones to lift it.</p>
             </div>
           )}
+          {state.enabled && <GateSetup projectId={projectId} projectName={projectName} canChange={canChange} />}
         </>
       )}
     </section>
