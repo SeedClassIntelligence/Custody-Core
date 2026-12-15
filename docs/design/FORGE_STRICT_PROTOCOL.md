@@ -95,7 +95,7 @@ What these commit the build to:
 
 ## 10. Build order (each step needs the owner's go-ahead)
 
-**Step 1 is built** (see `docs/STRICT_PROTOCOL.md`): the per-project switch and the protected paths for automated sessions. Doors and the screen for the switch are not part of it. Steps 2 to 5 are not started.
+**Steps 1, 1b and 2 are built** (see `docs/STRICT_PROTOCOL.md`): the per-project switch and its screen, the protected paths for sessions and doors, and the required `forge.gate` evidence with the CI setup card. Steps 3 to 5 are not started.
 
 1. Protocol paths and the project switch (server rule only, nothing visible to agents). Tests: a push touching a protocol path is refused; sessions of a project with the switch off are unchanged.
 2. Required `forge.gate` evidence added automatically, plus the CI principal wizard and workflow file.

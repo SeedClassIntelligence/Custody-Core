@@ -9,12 +9,25 @@ import { vi } from 'vitest';
 const calls: Array<{ method: string; path: string; body: any }> = [];
 let enabled = false;
 let failNext: string | null = null;
+let gateConnected = false;
+const WORKFLOW = 'name: custody-gate\n';
 
 vi.mock('../src/auth/supabase', () => ({
   authFetch: async (input: string, init: RequestInit = {}) => {
     const method = (init.method ?? 'GET').toUpperCase();
     const body = init.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method, path: input, body });
+    if (input.endsWith('/gate')) {
+      if (method === 'POST') {
+        gateConnected = true;
+        return new Response(JSON.stringify({ principal_id: 'p1', key_id: 'k1', algorithm: 'ES256', key_fingerprint: 'ab' }), { status: 201 });
+      }
+      return new Response(JSON.stringify({ connected: gateConnected, ci: gateConnected ? { principal_id: 'p1', status: 'active', key_fingerprint: 'ab12' } : null, provable: gateConnected && enabled, evidence_type: 'forge.gate', max_age_seconds: 86400, workflow: WORKFLOW }), { status: 200 });
+    }
+    if (input.endsWith('/gate/disconnect')) {
+      gateConnected = false;
+      return new Response(JSON.stringify({ connected: false, ci: null, provable: false, evidence_type: 'forge.gate', max_age_seconds: 86400, workflow: WORKFLOW }), { status: 200 });
+    }
     if (failNext) {
       const error = failNext;
       failNext = null;
@@ -32,6 +45,7 @@ beforeEach(() => {
   calls.length = 0;
   enabled = false;
   failNext = null;
+  gateConnected = false;
 });
 afterEach(cleanup);
 
@@ -84,5 +98,43 @@ describe('Strict protocol card', () => {
     await user.click(screen.getByRole('button', { name: 'Turn on the strict protocol' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Only the owner or an admin');
     expect(screen.getByText('Off')).toBeTruthy();
+  });
+
+  describe('the independent check (your CI)', () => {
+    it('is not offered while the protocol is off, and says nothing independent checks the work when it is on without a CI', async () => {
+      render(<StrictProtocolCard projectId={ID} canChange />);
+      await screen.findByText('Off');
+      expect(screen.queryByText(/Independent check/)).toBeNull();
+      cleanup();
+      enabled = true;
+      render(<StrictProtocolCard projectId={ID} canChange />);
+      expect(await screen.findByText(/nothing independent checks the work/)).toBeTruthy();
+    });
+
+    it('makes the key in the browser, sends only the public half, and hands over the key file and the workflow', async () => {
+      enabled = true;
+      const user = userEvent.setup();
+      render(<StrictProtocolCard projectId={ID} projectName="My Site" canChange />);
+      await user.click(await screen.findByRole('button', { name: 'Set up the check' }));
+      expect(await screen.findByText(/cannot be shown again/)).toBeTruthy();
+      const sent = calls.find((c) => c.method === 'POST' && c.path.endsWith('/gate'))!.body;
+      expect(Object.keys(sent)).toEqual(['public_key']);
+      expect(sent.public_key).toMatchObject({ kty: 'EC', crv: 'P-256' });
+      expect(JSON.stringify(sent)).not.toContain('"d"');
+      expect(screen.getByRole('button', { name: 'Save the key file' })).toBeTruthy();
+      expect(screen.getByText('CUSTODY_CI_KEY')).toBeTruthy();
+      expect(screen.getByText('.github/workflows/custody-gate.yml')).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: 'I have saved them' }));
+      expect(await screen.findByText(/Connected\./)).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: 'Disconnect' }));
+      expect(await screen.findByText(/Not connected/)).toBeTruthy();
+    });
+
+    it('is read-only for anyone who may not change it', async () => {
+      enabled = true;
+      render(<StrictProtocolCard projectId={ID} canChange={false} />);
+      expect(await screen.findByText(/Only the owner or an admin of the workspace can set this up/)).toBeTruthy();
+      expect(screen.queryByRole('button')).toBeNull();
+    });
   });
 });

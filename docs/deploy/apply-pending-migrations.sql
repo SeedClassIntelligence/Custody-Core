@@ -2304,6 +2304,30 @@ END
 $apply22$;
 
 -- ---------------------------------------------------------------------------
+-- 025_gate_evidence.sql  (skipped if it is already recorded in schema_migrations)
+-- ---------------------------------------------------------------------------
+DO $apply23$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version = '025_gate_evidence.sql') THEN
+    EXECUTE $mig$
+-- ---------------------------------------------------------------------------------------------------------
+-- Strict protocol, step 2 (docs/STRICT_PROTOCOL.md): the project's CI principal.
+-- With the strict protocol on and a CI principal registered, every automated session of the project is asked for signed "forge.gate" evidence
+-- from that principal, and promotion stays blocked until it is there. No principal registered: nothing is required (shown as "not provable").
+-- ---------------------------------------------------------------------------------------------------------
+
+ALTER TABLE project ADD COLUMN gate_principal_id UUID REFERENCES service_principal(id);
+
+$mig$;
+    INSERT INTO schema_migrations (version) VALUES ('025_gate_evidence.sql');
+    RAISE NOTICE 'applied 025_gate_evidence.sql';
+  ELSE
+    RAISE NOTICE 'skipped 025_gate_evidence.sql (already applied)';
+  END IF;
+END
+$apply23$;
+
+-- ---------------------------------------------------------------------------
 -- server/roles.sql  (the custody_app grants; safe to repeat)
 -- ---------------------------------------------------------------------------
 -- Custody Core Restricted Database Role: custody_app

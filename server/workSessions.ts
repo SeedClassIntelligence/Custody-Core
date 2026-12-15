@@ -9,6 +9,7 @@ import { externalContextProblem, externalContextSha256, type ExternalContext } f
 import { scanTextForSecrets } from './textScan';
 import { discardSessionFiles, revokeSessionCredentials } from './sessionCredentials';
 import { PathRules, PatternError, patternProblem } from './pathRules';
+import { GATE_EVIDENCE_TYPE, gateRequirement } from './gateEvidence';
 import { insertRequirements, issuerProblems, parseEvidenceRequirements, type EvidenceRequirementInput } from './evidence';
 
 /**
@@ -317,6 +318,13 @@ export async function requestSession(pool: pg.Pool, principal: AuthenticatedPrin
   return inTransaction(pool, async (c) => {
     const repo = (await c.query('SELECT id FROM repository WHERE id = $1 AND project_id = $2', [req.repository_id, req.project_id])).rows[0];
     if (!repo) throw new SessionError(404, 'No such repository in this project.');
+    // In a project with the strict protocol on and a CI registered, the gate evidence is required automatically. A request cannot name that type itself
+    // (it would let the requester choose who vouches), and a CI that is no longer usable stops new sessions rather than quietly dropping the requirement.
+    const gate = await gateRequirement(c, req.project_id);
+    if (gate && req.evidence_requirements.some((r) => r.evidence_type === GATE_EVIDENCE_TYPE)) {
+      throw new SessionError(422, `"${GATE_EVIDENCE_TYPE}" evidence is required by the project's strict protocol; a request cannot set it.`);
+    }
+    if (gate) req = { ...req, evidence_requirements: [...req.evidence_requirements, gate] };
     const issuerProblem = await issuerProblems(c, principal.creatorId, req.project_id, req.evidence_requirements);
     if (issuerProblem) throw new SessionError(422, issuerProblem);
 
