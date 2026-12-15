@@ -5,6 +5,8 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    // The signed-in app is served under /app/ (the landing page is at the main address).
+    base: '/app/',
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {

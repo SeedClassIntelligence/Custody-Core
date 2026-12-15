@@ -361,7 +361,7 @@ projectExtrasRouter.post('/doors/:doorId/invite', async (req, res) => {
     res.json({
       door: { ...invited, remotes: [] },
       // Shown once: only its SHA-256 is stored.
-      invite: { url: `${gatewayBase(req)}/?invite=${token}`, expires_at: new Date(invite.expires_at).toISOString() }
+      invite: { url: `${gatewayBase(req)}/app/?invite=${token}`, expires_at: new Date(invite.expires_at).toISOString() }
     });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);

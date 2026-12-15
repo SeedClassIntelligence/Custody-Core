@@ -35,6 +35,7 @@ import { listProjects } from './server/projectList';
 import { strictProtocolRouter } from './server/strictProtocol';
 import { gateRouter } from './server/gateEvidence';
 import { cloudflareRouter, siteRouter } from './server/sites';
+import { frontDoor } from './server/frontDoor';
 import { enforceQuota, quotaConfigProblems, quotaResponse, usageRouter } from './server/quotas';
 import { apiPerPerson, apiSignInFailures, gitPerAddress, gitPushesPerAddress, gitSignInFailures, heavyPerPerson, ipFlood, machineSignInFailures, mfaPerAddress, rateConfigProblems, trustProxyHops } from './server/rateLimit';
 import { runAsMember } from './server/actingMember';
@@ -397,7 +398,8 @@ export async function startServer() {
     console.log('[DB] No valid DATABASE_URL provided. Operating in honest "Not connected yet" state.');
   }
 
-  // Vite middleware in dev or static files in production
+  // The public front door (landing page, robots.txt, sitemap.xml, llms.txt) is served at the main address; the signed-in app lives under /app/.
+  app.use(frontDoor());
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -406,9 +408,14 @@ export async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    app.use(express.static(path.resolve(__dirname, 'dist')));
-    app.get('*', (_req, res) => {
+    app.use('/app', express.static(path.resolve(__dirname, 'dist')));
+    app.get('/app/*', (_req, res) => {
       res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
+    });
+    // Anything else that reached here is not a page.
+    app.use((req, res) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(404).end();
+      res.status(404).type('text/html').send('<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Not found</title><p>That page does not exist. <a href="/">Go to the home page</a>.</p>');
     });
   }
 

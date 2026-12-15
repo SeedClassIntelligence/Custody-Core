@@ -162,7 +162,7 @@ export const TeamView: React.FC<{ projects?: ProjectChoice[] }> = ({ projects = 
     try {
       const entries = role === 'admin' ? undefined : toEntries(role, choice);
       const out = await inviteMember(email.trim(), role, entries && entries.length ? entries : role === 'projects' ? [] : undefined);
-      setNotice(`${out.member.email} is invited. Tell them to sign in at ${window.location.origin} with that exact email address; they join automatically. Custody Core does not send emails yet.`);
+      setNotice(`${out.member.email} is invited. Tell them to sign in at ${window.location.origin}/app/ with that exact email address; they join automatically. Custody Core does not send emails yet.`);
       setEmail('');
       setChoice({});
       load();

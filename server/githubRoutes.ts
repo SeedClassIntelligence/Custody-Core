@@ -144,7 +144,7 @@ githubCallbackRouter.get('/callback', async (req, res) => {
   const done = (outcome: string, reason?: string) => {
     res.setHeader('Set-Cookie', flowCookie('', 0));
     const q = new URLSearchParams({ github: outcome, ...(reason ? { reason } : {}) });
-    res.redirect(303, `/?${q.toString()}`);
+    res.redirect(303, `/app/?${q.toString()}`);
   };
 
   let flow: { creatorId: string; nonce: string } | null = null;

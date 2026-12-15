@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Custody Core: share your code safely with people and AI</title>
+<meta name="description" content="Custody Core sits on top of GitHub: one-step sharing, a version history you can roll back, limited access for AI assistants, and a tamper-evident record.">
+<link rel="canonical" href="{{SITE_URL}}/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0b1020">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Custody Core">
+<meta property="og:title" content="Custody Core: share your code safely with people and AI">
+<meta property="og:description" content="One-step sharing, a version history you can roll back, limited access for AI assistants, and a record nobody can quietly rewrite. GitHub still stores your code.">
+<meta property="og:url" content="{{SITE_URL}}/">
+<meta property="og:image" content="{{SITE_URL}}/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Custody Core: your code, shared safely with people and AI">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Custody Core: share your code safely with people and AI">
+<meta name="twitter:description" content="One-step sharing, version history, limited access for AI assistants, and a tamper-evident record. On top of GitHub.">
+<meta name="twitter:image" content="{{SITE_URL}}/og.png">
+<link rel="alternate" type="text/plain" href="{{SITE_URL}}/llms.txt" title="Summary for AI assistants">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"Organization","@id":"{{SITE_URL}}/#organization","name":"Custody Core","url":"{{SITE_URL}}/","logo":"{{SITE_URL}}/og.png"},
+{"@type":"WebSite","@id":"{{SITE_URL}}/#website","url":"{{SITE_URL}}/","name":"Custody Core","publisher":{"@id":"{{SITE_URL}}/#organization"},"inLanguage":"en"},
+{"@type":"SoftwareApplication","@id":"{{SITE_URL}}/#app","name":"Custody Core","applicationCategory":"DeveloperApplication","operatingSystem":"Web","url":"{{SITE_URL}}/app/","description":"A layer on top of GitHub that lets owners share code with people and AI assistants without handing over the keys, keep a version history they can roll back, keep a tamper-evident record of every action, and publish approved code to the web.","publisher":{"@id":"{{SITE_URL}}/#organization"}},
+{"@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"What is Custody Core?","acceptedAnswer":{"@type":"Answer","text":"Custody Core is a web app that sits on top of GitHub. Your code stays in GitHub. Custody Core adds a simple way to share it, a version history you can roll back, limited access for AI assistants, a tamper-evident record of every action, and one-step publishing."}},
+{"@type":"Question","name":"Does Custody Core replace GitHub?","acceptedAnswer":{"@type":"Answer","text":"No. Everything is still stored in Git on GitHub. Custody Core is the control layer in front of it, so you keep GitHub's reliability and do not have to learn its settings."}},
+{"@type":"Question","name":"How do AI assistants get access to my code?","acceptedAnswer":{"@type":"Answer","text":"You approve each request. The assistant works in a limited copy that contains only the files you allowed, pushes to its own branch, and cannot change your main version. Nothing reaches the main version unless you approve it."}},
+{"@type":"Question","name":"Can an AI assistant ignore the rules?","acceptedAnswer":{"@type":"Answer","text":"Instructions given to an assistant are only requests. Custody Core makes the decisions that matter on the server instead: what files an assistant can see, what it can push, what must be checked, and who can promote work. With the strict protocol on, the protocol's own files are off limits and your own CI must report a signed passing check before work can be promoted."}},
+{"@type":"Question","name":"What can an AI assistant still do that Custody Core cannot stop?","acceptedAnswer":{"@type":"Answer","text":"It can read and send onward anything it is allowed to read, for example to its own model provider. Custody Core limits what it is allowed to see; it does not control what happens to that afterwards."}},
+{"@type":"Question","name":"Can I go back to an earlier version?","acceptedAnswer":{"@type":"Answer","text":"Yes. Custody Core shows the project's versions in plain language and restores an earlier one. A restore is a new version, so nothing is lost."}},
+{"@type":"Question","name":"Can I publish my site from Custody Core?","acceptedAnswer":{"@type":"Answer","text":"Yes, to Cloudflare Pages. You connect Cloudflare once; Custody Core sets up a site that publishes only your approved main version, shows the live address and the latest build, and attaches your own domain."}},
+{"@type":"Question","name":"Who is it for?","acceptedAnswer":{"@type":"Answer","text":"People who own code but are not full-time developers: founders, small teams and creators who work with contractors and AI assistants and want to stay in control."}}
+]}
+]}
+</script>
+<style>
+:root{--bg:#fff;--bg2:#f4f6fb;--fg:#0b1020;--muted:#4a5468;--line:#d9dfec;--brand:#3730d9;--brand-fg:#fff;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1020;--bg2:#10162a;--fg:#eef1fa;--muted:#aab3c8;--line:#232c47;--brand:#8b93ff;--brand-fg:#0b1020;--card:#121a31}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%}
+a{color:var(--brand)}
+.skip{position:absolute;left:-999px;top:0;background:var(--brand);color:var(--brand-fg);padding:.6rem 1rem;z-index:10}
+.skip:focus{left:8px;top:8px}
+.wrap{max-width:68rem;margin:0 auto;padding:0 20px}
+header.site{border-bottom:1px solid var(--line)}
+header.site .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:64px}
+.logo{font-weight:700;letter-spacing:-.01em;color:var(--fg);text-decoration:none}
+nav.top{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+nav.top a{color:var(--muted);text-decoration:none;font-size:.95rem}
+nav.top a:hover{color:var(--fg)}
+.btn{display:inline-block;background:var(--brand);color:var(--brand-fg)!important;text-decoration:none;font-weight:600;padding:.7rem 1.2rem;border-radius:10px;border:1px solid var(--brand)}
+.btn.alt{background:transparent;color:var(--fg)!important;border-color:var(--line)}
+.btn:focus-visible,a:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.hero{padding:72px 0 56px}
+.eyebrow{color:var(--brand);font-weight:600;font-size:.9rem;text-transform:uppercase;letter-spacing:.06em;margin:0 0 12px}
+h1{font-size:clamp(2rem,5vw,3.4rem);line-height:1.1;letter-spacing:-.02em;margin:0 0 20px;max-width:18ch}
+.lede{font-size:1.2rem;color:var(--muted);max-width:42rem;margin:0 0 28px}
+.cta{display:flex;gap:12px;flex-wrap:wrap}
+section{padding:56px 0}
+section.alt{background:var(--bg2);border-block:1px solid var(--line)}
+h2{font-size:clamp(1.5rem,3vw,2.1rem);line-height:1.2;letter-spacing:-.01em;margin:0 0 12px}
+.sub{color:var(--muted);max-width:44rem;margin:0 0 32px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
+.card h3{margin:0 0 8px;font-size:1.1rem}
+.card p{margin:0;color:var(--muted)}
+ol.steps{list-style:none;counter-reset:s;padding:0;margin:0;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))}
+ol.steps li{counter-increment:s;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
+ol.steps li::before{content:counter(s);display:inline-grid;place-items:center;width:2rem;height:2rem;border-radius:50%;background:var(--brand);color:var(--brand-fg);font-weight:700;margin-bottom:10px}
+ol.steps h3{margin:0 0 6px;font-size:1.1rem}
+ol.steps p{margin:0;color:var(--muted)}
+dl.faq{margin:0;max-width:48rem}
+dl.faq dt{font-weight:700;margin-top:24px}
+dl.faq dd{margin:6px 0 0;color:var(--muted)}
+.honest{border-left:4px solid var(--brand);padding:4px 0 4px 18px;max-width:46rem}
+.honest p{margin:0 0 10px;color:var(--muted)}
+footer{border-top:1px solid var(--line);padding:32px 0;color:var(--muted);font-size:.92rem}
+footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+@media (max-width:560px){.hero{padding:48px 0 36px}nav.top a.hide-sm{display:none}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site">
+  <div class="wrap">
+    <a class="logo" href="/">Custody Core</a>
+    <nav class="top" aria-label="Main">
+      <a class="hide-sm" href="#features">What it does</a>
+      <a class="hide-sm" href="#how">How it works</a>
+      <a class="hide-sm" href="#faq">Questions</a>
+      <a class="btn" href="/app/">Sign in</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <div class="hero">
+    <div class="wrap">
+      <p class="eyebrow">On top of GitHub</p>
+      <h1>Your code, shared safely with people and AI.</h1>
+      <p class="lede">Custody Core gives you a share button, a version history you can roll back, limited access for AI assistants, and a record nobody can quietly rewrite. GitHub still stores your code. You stay in control of what goes live.</p>
+      <div class="cta">
+        <a class="btn" href="/app/">Get started</a>
+        <a class="btn alt" href="#how">See how it works</a>
+      </div>
+    </div>
+  </div>
+
+  <section class="alt" id="problem" aria-labelledby="problem-h">
+    <div class="wrap">
+      <h2 id="problem-h">GitHub is built for developers. You own the code, not the jargon.</h2>
+      <p class="sub">To let one person help, you open settings, find collaborators and guess which permission to pick. To let an AI assistant help, you hand it access and hope it behaves. Custody Core puts a simple, safe front door in front of GitHub, so you decide who gets in, what they can touch, and what ever reaches your main version.</p>
+    </div>
+  </section>
+
+  <section id="features" aria-labelledby="features-h">
+    <div class="wrap">
+      <h2 id="features-h">What Custody Core does</h2>
+      <p class="sub">Everything below is enforced by the server, not left to anyone's good behavior.</p>
+      <div class="grid">
+        <article class="card"><h3>Share in one step</h3><p>Type an email address and choose what they can do. They get a limited, time-boxed way in. Close it and access ends immediately.</p></article>
+        <article class="card"><h3>Every version, one click back</h3><p>See your project's versions in plain language and restore an earlier one. A restore is a new version, so nothing is lost.</p></article>
+        <article class="card"><h3>AI assistants without the keys</h3><p>An assistant works in a limited copy with only the files you allowed, on its own branch. It cannot change your main version. You approve what gets in.</p></article>
+        <article class="card"><h3>A record nobody can quietly rewrite</h3><p>Every action is written to a chained, tamper-evident record. If anything is altered later, the record shows exactly where it breaks.</p></article>
+        <article class="card"><h3>Rules that are not just requests</h3><p>Switch on the strict protocol: the files that carry your rules are off limits to assistants and outside developers, and your own CI must report a signed, passing check before work can be promoted.</p></article>
+        <article class="card"><h3>Publish what you approved</h3><p>Connect Cloudflare once. Custody Core sets up a site that publishes only your approved main version, shows the live address and attaches your own domain.</p></article>
+        <article class="card"><h3>A team with real roles</h3><p>Invite people as owner, admin or viewer, or limit them to particular projects. Everything is recorded under the name of the person who did it.</p></article>
+        <article class="card"><h3>Your code stays yours</h3><p>The code lives in your GitHub. Custody Core is the control layer in front of it, so you can always take your repository and leave.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt" id="how" aria-labelledby="how-h">
+    <div class="wrap">
+      <h2 id="how-h">How it works</h2>
+      <p class="sub">Three steps, no developer vocabulary.</p>
+      <ol class="steps">
+        <li><h3>Connect your GitHub</h3><p>Bring in the repositories you want to look after. Custody Core locks the main version so only approved changes can land.</p></li>
+        <li><h3>Decide who gets in</h3><p>Share with a person, or connect an AI assistant. You choose what they can see and change, and for how long.</p></li>
+        <li><h3>You approve what goes live</h3><p>Their work waits for you. Approve it, and it becomes part of your main version and, if you publish, your live site.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="honest" aria-labelledby="honest-h">
+    <div class="wrap">
+      <h2 id="honest-h">What it does not do</h2>
+      <div class="honest">
+        <p>Custody Core does not make an AI assistant obey. Instructions are requests. What it does is move the decisions that matter somewhere an assistant cannot change: what it can see, what it can push, what must be independently checked, and who can promote work.</p>
+        <p>It also cannot control what an assistant does with files it is allowed to read, such as sending them to its own model provider. It limits what it can see; it does not follow the data after that.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt" id="faq" aria-labelledby="faq-h">
+    <div class="wrap">
+      <h2 id="faq-h">Questions people ask</h2>
+      <dl class="faq">
+        <dt>What is Custody Core?</dt>
+        <dd>Custody Core is a web app that sits on top of GitHub. Your code stays in GitHub. Custody Core adds a simple way to share it, a version history you can roll back, limited access for AI assistants, a tamper-evident record of every action, and one-step publishing.</dd>
+        <dt>Does Custody Core replace GitHub?</dt>
+        <dd>No. Everything is still stored in Git on GitHub. Custody Core is the control layer in front of it, so you keep GitHub's reliability and do not have to learn its settings.</dd>
+        <dt>How do AI assistants get access to my code?</dt>
+        <dd>You approve each request. The assistant works in a limited copy that contains only the files you allowed, pushes to its own branch, and cannot change your main version. Nothing reaches the main version unless you approve it.</dd>
+        <dt>Can an AI assistant ignore the rules?</dt>
+        <dd>Instructions given to an assistant are only requests. Custody Core makes the decisions that matter on the server instead: what files an assistant can see, what it can push, what must be checked, and who can promote work. With the strict protocol on, the protocol's own files are off limits and your own CI must report a signed passing check before work can be promoted.</dd>
+        <dt>What can an AI assistant still do that Custody Core cannot stop?</dt>
+        <dd>It can read and send onward anything it is allowed to read, for example to its own model provider. Custody Core limits what it is allowed to see; it does not control what happens to that afterwards.</dd>
+        <dt>Can I go back to an earlier version?</dt>
+        <dd>Yes. Custody Core shows the project's versions in plain language and restores an earlier one. A restore is a new version, so nothing is lost.</dd>
+        <dt>Can I publish my site from Custody Core?</dt>
+        <dd>Yes, to Cloudflare Pages. You connect Cloudflare once; Custody Core sets up a site that publishes only your approved main version, shows the live address and the latest build, and attaches your own domain.</dd>
+        <dt>Who is it for?</dt>
+        <dd>People who own code but are not full-time developers: founders, small teams and creators who work with contractors and AI assistants and want to stay in control.</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section aria-labelledby="final-h">
+    <div class="wrap">
+      <h2 id="final-h">Keep control of your code.</h2>
+      <p class="sub">Sign in, connect GitHub and look after your first project in a few minutes.</p>
+      <a class="btn" href="/app/">Get started</a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Custody Core</span>
+    <span><a href="/app/">Sign in</a> · <a href="/llms.txt">Summary for AI assistants</a></span>
+  </div>
+</footer>
+</body>
+</html>
