@@ -33,3 +33,16 @@ export async function connectAgent(input: { name: string; kind: string; project_
 export async function changeAgent(id: string, action: 'pause' | 'resume' | 'disconnect'): Promise<Agent> {
   return (await jsonOrThrow(await authFetch(`/api/v1/agents/${id}/${action}`, { method: 'POST' }), 'Changing the agent')).agent;
 }
+
+/** What the project's own records say about this agent's sessions (server/reliability.ts). A record, not a score. */
+export interface AgentRecord {
+  sessions: { total: number; by_status: Record<string, number> };
+  pushes: { accepted: number; refused: number; refused_by_reason: Record<string, number> };
+  holds: { raised_by_agent: number; raised_by_server: number; open: number; cleared: number };
+  promotions: { completed: number; pending: number; rejected: number; failed: number };
+  independent_check: { sessions_checked: number; passed: number; failed: number; no_result: number; nothing_pushed: number };
+  note: string;
+}
+export async function fetchAgentRecord(id: string): Promise<AgentRecord> {
+  return (await jsonOrThrow(await authFetch(`/api/v1/agents/${id}/record`), 'Loading the record')).record;
+}

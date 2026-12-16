@@ -1,6 +1,6 @@
 # Design note: "Strict protocol" (Forge) as a Custody Core feature
 
-**Status: the three decisions in section 8 were made by the owner (2026-12-14). No code has been written for this yet.** The rest of the note is still a proposal for the owner to accept, change or reject; where a point is not decided it says so (section 9).
+**Status: the three decisions in section 8 were made by the owner (2026-12-14). All five build steps are built (section 10).** The rest of the note is still a proposal for the owner to accept, change or reject; where a point is not decided it says so (section 9).
 
 ## 1. The point
 
@@ -95,7 +95,7 @@ What these commit the build to:
 
 ## 10. Build order (each step needs the owner's go-ahead)
 
-**Steps 1, 1b, 2, 3 and 4 are built** (see `docs/STRICT_PROTOCOL.md`): the per-project switch and its screen, the protected paths for sessions and doors, and the required `forge.gate` evidence with the CI setup card; holds; the overlay (Custody Core's own rules text and hooks, not Forge's engine). Step 5 is not started.
+**All five steps are built** (see `docs/STRICT_PROTOCOL.md`): the per-project switch and its screen, the protected paths for sessions and doors, and the required `forge.gate` evidence with the CI setup card; holds; the overlay (Custody Core's own rules text and hooks, not Forge's engine); the reliability record (counts from the project's own records, not a score).
 
 1. Protocol paths and the project switch (server rule only, nothing visible to agents). Tests: a push touching a protocol path is refused; sessions of a project with the switch off are unchanged.
 2. Required `forge.gate` evidence added automatically, plus the CI principal wizard and workflow file.

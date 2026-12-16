@@ -2,6 +2,7 @@ import express from 'express';
 import type pg from 'pg';
 import { getDbPool } from './db';
 import { creatorOf } from './auth';
+import { reliabilityRecord } from './reliability';
 import { PrincipalError, addPrincipalKey, registerPrincipal, setPrincipalStatus } from './servicePrincipals';
 
 /**
@@ -164,6 +165,20 @@ agentsRouter.post('/', async (req, res) => {
     res.status(201).json(await connectAgent(pool, creatorOf(res).id, req.body));
   } catch (err) {
     fail(res, err, 'connecting an agent');
+  }
+});
+
+agentsRouter.get('/:id/record', async (req, res) => {
+  const pool = db(res);
+  if (!pool) return;
+  try {
+    const row = await ownAgent(pool, creatorOf(res).id, req.params.id);
+    // A member limited to some projects sees only agents that work on those (the same rule as the list).
+    const accessible = (res.locals.accessibleProjects as string[] | null | undefined) ?? null;
+    if (accessible && !(row.allowed_project_ids && (row.allowed_project_ids as string[]).some((p) => accessible.includes(p)))) throw new AgentError(404, 'No such agent.', 'not_found');
+    res.json({ agent: { id: row.id, name: row.name }, record: await reliabilityRecord(pool, creatorOf(res).id, row.id) });
+  } catch (err) {
+    fail(res, err, 'reading an agent\'s record');
   }
 });
 

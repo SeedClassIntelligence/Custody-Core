@@ -777,4 +777,82 @@ describe('Strict protocol (step 1)', () => {
       await sw(false);
     });
   });
+
+  describe('step 5: the reliability record of an agent', () => {
+    it('counts what the project\'s own records say about one agent\'s sessions, and nothing of any other agent\'s', async () => {
+      await sw(true);
+      const key = newKey('ES256');
+      const conn = await h.api(creator, 'POST', `/projects/${projectId}/gate`, { public_key: key.publicJwk });
+      expect(conn.status).toBe(201);
+      const ci = { principalId: conn.body.principal_id, keyId: conn.body.key_id, key };
+      // A fresh agent, so its numbers are exactly what this test does.
+      const p = await registerPrincipal(db, creator.id, { name: `rel-${crypto.randomUUID().slice(0, 6)}`, platform_type: 'agent', environment: 'development', allowed_scopes: ['work-sessions:request', 'work-sessions:read', 'work-sessions:close-own', 'repositories:push-session', 'holds:raise'] } as any, 'test');
+      const k = newKey('Ed25519');
+      const saved = requester;
+      requester = { id: p.id, keyId: (await addPrincipalKey(db, p.id, k.publicJwk, 'test')).key_id, key: k };
+      const gate = (sid: string, real: string, result: string) => {
+        const yml = gateWorkflow();
+        const m = /node - <<'JS'\n([\s\S]*?)\n {10}JS\n/.exec(yml)!;
+        const script = m[1].split('\n').map((l) => l.replace(/^ {10}/, '')).join('\n');
+        return new Promise<number | null>((resolve) => {
+          const child = spawn('node', ['-'], { env: { PATH: process.env.PATH ?? '', CUSTODY_CI_KEY: JSON.stringify({ custody_core_url: app.base, principal_id: ci.principalId, key_id: ci.keyId, algorithm: 'ES256', private_key_jwk: key.privateKey.export({ format: 'jwk' }) }), RESULT: result, REPORT_SHA256: crypto.createHash('sha256').update(`log ${result}`).digest('hex'), COMMIT: real, REF: `session/${sid}/work`, RUN_URL: 'https://github.com/o/r/actions/runs/1', RETRY_WAIT_SECONDS: '1' } });
+          child.stdout.resume();
+          child.stderr.resume();
+          child.on('close', resolve);
+          child.stdin.end(script);
+        });
+      };
+      const pushWork = async (sid: string, n: number) => {
+        const dir = await clone(sid);
+        write(dir, 'src/lib/b.ts', `export const b = ${n};\n`);
+        commitAll(dir, 'work');
+        expect((await push(sid, dir)).code).toBe(0);
+        return { dir, real: (await db.query('SELECT real_sha FROM session_commit WHERE work_session_id = $1 ORDER BY created_at DESC', [sid])).rows[0].real_sha as string };
+      };
+      try {
+        const a = await startSession(); // work, a passing check, promoted
+        const wa = await pushWork(a.id, 101);
+        expect(await gate(a.id, wa.real, 'pass')).toBe(0);
+        expect((await h.api(creator, 'POST', `/projects/${projectId}/work-sessions/${a.id}/promotions`, { commit: wa.real })).status).toBe(201);
+        const b = await startSession(); // a refused attempt on the protocol's files, and a question it raised itself
+        const db_ = await clone(b.id);
+        write(db_, 'CLAUDE.md', 'x\n');
+        commitAll(db_, 'rules');
+        expect((await push(b.id, db_)).code).not.toBe(0);
+        expect((await v2('POST', `/work-sessions/${b.id}/holds`, { reason: 'Is it fine to touch the rules?' })).status).toBe(201);
+        const c = await startSession(); // work and a failing check
+        const wc = await pushWork(c.id, 102);
+        expect(await gate(c.id, wc.real, 'fail')).toBe(0);
+        const d = await startSession(); // nothing pushed, then closed
+        expect((await v2('POST', `/work-sessions/${d.id}/close`)).status).toBe(200);
+
+        const r = await h.api(creator, 'GET', `/agents/${p.id}/record`);
+        expect(r.status, JSON.stringify(r.body)).toBe(200);
+        const rec = r.body.record;
+        expect(r.body.agent).toEqual({ id: p.id, name: p.name });
+        expect(rec.sessions.total).toBe(4);
+        expect(rec.sessions.by_status.closed).toBe(1);
+        expect(rec.pushes).toEqual({ accepted: 2, refused: 1, refused_by_reason: { path_not_allowed: 1 } });
+        expect(rec.holds).toEqual({ raised_by_agent: 1, raised_by_server: 2, open: 3, cleared: 0 }); // the refused push, the agent's own, the failing check
+        expect(rec.promotions).toMatchObject({ pending: 1 });
+        // Session b and d never pushed a commit; they are asked for the check too and counted as nothing pushed.
+        expect(rec.independent_check).toEqual({ sessions_checked: 4, passed: 1, failed: 1, no_result: 0, nothing_pushed: 2 });
+        expect(rec.note).toMatch(/not a score/);
+        // The other agent's sessions are not in it, and it adds up from the database.
+        const total = (await db.query(`SELECT count(*)::int AS n FROM work_session WHERE requested_by_principal_id = $1`, [p.id])).rows[0].n;
+        expect(rec.sessions.total).toBe(total);
+        const other = await h.api(creator, 'GET', `/agents/${saved.id}/record`);
+        expect(other.body.record.sessions.total).not.toBe(4);
+        // Not someone else's agent; not an unknown one.
+        const stranger = await h.newCreator('stranger-record');
+        expect((await h.api(stranger, 'GET', `/agents/${p.id}/record`)).status).toBe(404);
+        expect((await h.api(creator, 'GET', `/agents/${crypto.randomUUID()}/record`)).status).toBe(404);
+        expect((await h.api(creator, 'GET', `/agents/nope/record`)).status).toBe(404);
+      } finally {
+        requester = saved;
+        await h.api(creator, 'POST', `/projects/${projectId}/gate/disconnect`, {});
+        await sw(false);
+      }
+    });
+  });
 });

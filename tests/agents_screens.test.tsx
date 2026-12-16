@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 /** The "Connect my agent" screen, driven like a person, with a small in-memory server. The real server side is tested in agents.test.ts. */
@@ -28,6 +28,7 @@ const AID = '44444444-4444-4444-8444-444444444444';
 const KID = '55555555-5555-4555-8555-555555555555';
 const agent = (over: Record<string, unknown> = {}) => ({ id: AID, name: 'Cursor for My Site', kind: 'cursor', status: 'active', access: 'look_only', project_ids: [PROJECT_ID], created_at: new Date().toISOString(), last_seen_at: null, key_fingerprint: 'f'.repeat(64), ...over });
 
+let recordBody: any;
 let existing: any[];
 let seenAfter = Infinity; // how many polls before the agent "connects"
 let polls = 0;
@@ -35,6 +36,7 @@ let blobs: Blob[];
 
 beforeEach(() => {
   calls.length = 0;
+  recordBody = { sessions: { total: 0, by_status: {} }, pushes: { accepted: 0, refused: 0, refused_by_reason: {} }, holds: { raised_by_agent: 0, raised_by_server: 0, open: 0, cleared: 0 }, promotions: { completed: 0, pending: 0, rejected: 0, failed: 0 }, independent_check: { sessions_checked: 0, passed: 0, failed: 0, no_result: 0, nothing_pushed: 0 }, note: 'A record, not a score.' };
   existing = [];
   polls = 0;
   seenAfter = Infinity;
@@ -46,6 +48,7 @@ beforeEach(() => {
     if (method === 'GET' && path === `/api/v1/agents?project_id=${PROJECT_ID}`) return { status: 200, body: { agents: existing } };
     if (method === 'POST' && path === '/api/v1/agents') return { status: 201, body: { agent: agent({ name: body.name, kind: body.kind, access: body.access }), key_id: KID, algorithm: 'ES256' } };
     if (method === 'GET' && path === `/api/v1/agents/${AID}`) return { status: 200, body: { agent: agent({ last_seen_at: ++polls >= seenAfter ? new Date().toISOString() : null }) } };
+    if (method === 'GET' && path === `/api/v1/agents/${AID}/record`) return { status: 200, body: { agent: { id: AID, name: 'Cursor for My Site' }, record: recordBody } };
     const m = /^\/api\/v1\/agents\/([^/]+)\/(pause|resume|disconnect)$/.exec(path);
     if (method === 'POST' && m) return { status: 200, body: { agent: agent({ status: m[2] === 'pause' ? 'suspended' : m[2] === 'resume' ? 'active' : 'revoked' }) } };
     throw new Error(`unhandled ${method} ${path}`);
@@ -176,5 +179,35 @@ describe('the key and the instructions', () => {
     const brief = agentBrief({ origin: 'https://c.example', projectName: 'P', fileName: 'f.json', canPush: true });
     expect(brief).not.toContain(k.privateJwk.d);
     expect(brief).toContain('f.json');
+  });
+});
+
+describe('Track record', () => {
+  const open = async (user: ReturnType<typeof userEvent.setup>) => {
+    existing = [agent()];
+    render(<AgentsView project={project} />);
+    await user.click(await screen.findByRole('button', { name: 'Track record' }));
+  };
+  it('says plainly that there is nothing yet', async () => {
+    const user = userEvent.setup();
+    await open(user);
+    expect(await screen.findByText(/No sessions yet/)).toBeTruthy();
+  });
+  it('states what happened in words and numbers, with the independent check, and says it is not a score', async () => {
+    recordBody = {
+      sessions: { total: 4, by_status: { closed: 1, active: 3 } }, pushes: { accepted: 2, refused: 1, refused_by_reason: { path_not_allowed: 1 } },
+      holds: { raised_by_agent: 1, raised_by_server: 2, open: 3, cleared: 0 }, promotions: { completed: 1, pending: 1, rejected: 0, failed: 0 },
+      independent_check: { sessions_checked: 4, passed: 1, failed: 1, no_result: 0, nothing_pushed: 2 }, note: 'A record, not a score. Counts come from this project\'s own records.'
+    };
+    const user = userEvent.setup();
+    await open(user);
+    const panel = await screen.findByLabelText('Track record');
+    expect(within(panel).getByText(/4 sessions so far: 1 closed, 3 active\./)).toBeTruthy();
+    expect(within(panel).getByText('Pushes: 2 accepted, 1 refused (1 path not allowed).')).toBeTruthy();
+    expect(within(panel).getByText(/1 raised by the agent, 2 raised by the server, 3 still open/)).toBeTruthy();
+    expect(within(panel).getByText(/1 passed, 1 failed, 0 with no result yet, 2 where nothing was pushed/)).toBeTruthy();
+    expect(within(panel).getByText(/A record, not a score/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Hide track record' }));
+    expect(screen.queryByLabelText('Track record')).toBeNull();
   });
 });

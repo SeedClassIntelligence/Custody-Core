@@ -60,9 +60,12 @@ With the protocol on, the server raises a hold when a push tries to change the p
 
 The assistant's copy carries the rules in plain words (and, for Claude Code, hooks that refuse an edit to a protocol file before it is tried). Guidance, not enforcement; never in your real repository. Details: `docs/OVERLAY.md`.
 
-## What is not built yet (so what this does not protect)
+## The reliability record (step 5)
 
-- The **reliability record** (step 5 of the design).
+Each connected agent has a plain record of its sessions: pushes accepted and refused, questions raised, promotions, and what your independent check found. Counts, not a score. Details: `docs/RELIABILITY.md`.
+
+## What this does not protect
+
 - It does not stop an agent from reading or sending anything it *is* allowed to read.
 - Because the protocol paths are *prohibited*, not merely read-only, a project's own `CLAUDE.md`, `AGENTS.md` and `.github/workflows` are also hidden from the agent's copy (the files at the first two names are the overlay's). That follows the design note as written; making them read-only for the agent instead is a small change if you prefer it.
 
