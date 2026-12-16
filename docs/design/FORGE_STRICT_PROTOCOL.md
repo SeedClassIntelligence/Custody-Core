@@ -16,7 +16,7 @@ What it can and cannot promise, stated once and plainly: it cannot make an agent
 
 | Layer | What | Hard or soft |
 | --- | --- | --- |
-| **Inject** | The session's working copy contains the protocol: Forge's files, Claude Code hooks, the rules in `CLAUDE.md` / `AGENTS.md`. Added to the *view*, never committed to the customer's repo. | Soft. Only Claude Code runs the hooks; other agents get the rules text. An agent can ignore them. |
+| **Inject** | The session's working copy contains the protocol: Forge's files, Claude Code hooks, the rules in `CLAUDE.md` / `AGENTS.md`. Added to the *view*, never committed to the customer's repo. | Soft. Built agent-neutral: rules under several tools' file names, one program any tool or a git hook can call, and a Claude Code adapter as one adapter among possible others. An agent can ignore all of it. |
 | **Refuse** | The gateway rejects any push that touches the protocol paths (they are added to the session's prohibited paths automatically). | **Hard.** The agent cannot change this. |
 | **Prove** | A `forge.gate` evidence is required before promotion, signed by a CI principal the agent does not control, tied to the exact commit. | **Hard**, to the extent the CI is not the agent's. |
 | **Decide** | Open holds block promotion; only the owner or a project admin clears one; only the owner promotes. | **Hard.** |
@@ -60,7 +60,7 @@ The session view is already a separate one-commit repository built by the server
 
 - **Deterministic:** the overlay content depends only on the protocol version, so the view is still rebuilt to the identical commit.
 - **Never reaches the real repository:** the overlay files do not exist there; a push touching them is refused (section 3.1).
-- **Honest limit:** the hooks run only in Claude Code and an agent can bypass them. Their value is guidance and visibility, not enforcement; the enforcement is layers Refuse, Prove and Decide.
+- **Honest limit:** an agent can bypass the hooks and the rules text (which tools honor which file is theirs to decide). Their value is guidance and visibility, not enforcement; the enforcement is layers Refuse, Prove and Decide.
 
 ## 7. What changes in the product
 

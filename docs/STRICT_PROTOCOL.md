@@ -58,7 +58,7 @@ With the protocol on, the server raises a hold when a push tries to change the p
 
 ## The overlay (step 4)
 
-The assistant's copy carries the rules in plain words (and, for Claude Code, hooks that refuse an edit to a protocol file before it is tried). Guidance, not enforcement; never in your real repository. Details: `docs/OVERLAY.md`.
+The assistant's copy carries the rules in plain words (under the names the common tools read), one small program any tool or git hook can call to refuse an edit to a protocol file before it is made, and an adapter for Claude Code; nothing depends on any one agent. Guidance, not enforcement; never in your real repository. Details: `docs/OVERLAY.md`.
 
 ## The reliability record (step 5)
 

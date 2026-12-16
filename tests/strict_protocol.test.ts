@@ -677,10 +677,12 @@ describe('Strict protocol (step 1)', () => {
     const byPath = (p: string) => files.find((f) => f.path === p)!;
 
     it('is a fixed set of files that depends only on the protocol version, and every one sits on a protocol path', () => {
-      expect(files.map((f) => f.path)).toEqual(['.claude/settings.json', '.forge/protocol.mjs', 'AGENTS.md', 'CLAUDE.md']);
+      expect(files.map((f) => f.path)).toEqual(['.claude/settings.json', '.forge/githooks/pre-commit', '.forge/protocol.mjs', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md']);
+      expect(byPath('.forge/githooks/pre-commit').mode).toBe('100755');
       expect(JSON.stringify(overlayFiles())).toBe(JSON.stringify(files));
       expect(byPath('CLAUDE.md').content).toContain(`version ${PROTOCOL_VERSION}`);
       expect(byPath('CLAUDE.md').content).toBe(byPath('AGENTS.md').content);
+      expect(byPath('GEMINI.md').content).toBe(byPath('AGENTS.md').content);
       const rules = new PathRules({ allowedRead: ['**'], allowedWrite: ['**'], prohibited: [...PROTOCOL_PATHS] });
       for (const f of files) expect(rules.canWrite(f.path), `${f.path} is not writable by a session`).toBe(false);
       const settings = JSON.parse(byPath('.claude/settings.json').content);
@@ -695,17 +697,17 @@ describe('Strict protocol (step 1)', () => {
 
     describe('the hook program', () => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'custody-hook-'));
-      const run = (mode: string, input: string) => {
+      const run = (mode: string, input: string, args: string[] = []) => {
         fs.mkdirSync(path.join(dir, '.forge'), { recursive: true });
         fs.writeFileSync(path.join(dir, '.forge/protocol.mjs'), byPath('.forge/protocol.mjs').content);
-        fs.writeFileSync(path.join(dir, 'CLAUDE.md'), byPath('CLAUDE.md').content);
-        return spawnSync('node', ['.forge/protocol.mjs', mode], { cwd: dir, input, encoding: 'utf8', timeout: 20_000 });
+        fs.writeFileSync(path.join(dir, 'AGENTS.md'), byPath('AGENTS.md').content);
+        return spawnSync('node', ['.forge/protocol.mjs', mode, ...args], { cwd: dir, input, encoding: 'utf8', timeout: 20_000 });
       };
       const guard = (file: string, key = 'file_path') => run('guard', JSON.stringify({ tool_name: 'Edit', tool_input: { [key]: file } }));
       afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
       it('refuses (exit 2, with the reason) an edit to any protocol file, however it is spelled', () => {
-        for (const f of ['CLAUDE.md', 'AGENTS.md', 'forge.json', '.claude/settings.json', '.forge/protocol.mjs', '.github/workflows/ci.yml', 'docs/CLAUDE.md', 'a/b/.claude/x.json', path.join(dir, 'CLAUDE.md'), './CLAUDE.md', 'src/../CLAUDE.md']) {
+        for (const f of ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md', 'forge.json', '.claude/settings.json', '.forge/protocol.mjs', '.forge/githooks/pre-commit', '.github/workflows/ci.yml', 'docs/CLAUDE.md', 'a/b/.claude/x.json', path.join(dir, 'CLAUDE.md'), './CLAUDE.md', 'src/../CLAUDE.md']) {
           const r = guard(f);
           expect([r.status, f]).toEqual([2, f]);
           expect(r.stderr).toMatch(/protocol file/);
@@ -720,6 +722,48 @@ describe('Strict protocol (step 1)', () => {
         expect(run('guard', 'not json').status).toBe(0);
         expect(run('guard', JSON.stringify({ tool_input: {} })).status).toBe(0);
         expect(run('nonsense', '').status).toBe(0);
+      });
+
+      it('is not tied to any one agent: the same program answers a command line, other tools\' hook shapes, and git', () => {
+        // A person or any script: `check`.
+        expect(run('check', '', ['src/a.ts', 'README.md']).status).toBe(0);
+        const bad = run('check', '', ['src/a.ts', 'GEMINI.md', '.forge/x']);
+        expect([bad.status, bad.stderr]).toEqual([2, expect.stringMatching(/GEMINI\.md, \.forge\/x are protocol files/)]);
+        // Other tools put the pending edit in other places: the program looks for it, so one hook serves them all.
+        const shapes: Array<[string, unknown]> = [
+          ['claude-like', { tool_name: 'Write', tool_input: { file_path: 'AGENTS.md' } }],
+          ['cursor-like', { hook_event_name: 'beforeEdit', target_file: '.claude/settings.json' }],
+          ['nested args', { call: { name: 'edit', args: { filePath: 'docs/CLAUDE.md' } } }],
+          ['a list of files', { tool_input: { files: ['src/a.ts', 'forge.json'] } }],
+          ['edits', { tool_input: { edits: [{ path: '.github/workflows/ci.yml' }] } }]
+        ];
+        for (const [name, body] of shapes) expect([run('guard', JSON.stringify(body)).status, name]).toEqual([2, name]);
+        for (const [name, body] of [['an ordinary edit', { target_file: 'src/a.ts' }], ['no path at all', { command: 'ls' }]] as Array<[string, unknown]>) expect([run('guard', JSON.stringify(body)).status, name]).toEqual([0, name]);
+      });
+
+      it('has a git pre-commit hook that refuses a commit touching a protocol file, for any agent that commits with git', () => {
+        const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'custody-precommit-'));
+        try {
+          out1(['init', '--quiet', '--initial-branch=main'], repo);
+          for (const f of files) {
+            fs.mkdirSync(path.dirname(path.join(repo, f.path)), { recursive: true });
+            fs.writeFileSync(path.join(repo, f.path), f.content, { mode: f.mode === '100755' ? 0o755 : 0o644 });
+          }
+          write(repo, 'src/a.ts', 'a\n');
+          out1(['config', 'core.hooksPath', '.forge/githooks'], repo);
+          out1(['add', 'src/a.ts'], repo);
+          out1([...ME, 'commit', '--quiet', '-m', 'ordinary'], repo); // the hook lets it through
+          write(repo, 'GEMINI.md', 'changed\n');
+          write(repo, 'src/a.ts', 'b\n');
+          out1(['add', 'GEMINI.md', 'src/a.ts'], repo);
+          const refused = gl([...ME, 'commit', '--quiet', '-m', 'sneaky'], repo);
+          expect(refused.code).not.toBe(0);
+          expect(refused.err).toMatch(/GEMINI\.md is a protocol file/);
+          out1(['reset', '--quiet', 'GEMINI.md'], repo); // unstage the protocol file; the ordinary change stays staged
+          expect(gl([...ME, 'commit', '--quiet', '-m', 'now only ordinary'], repo).code).toBe(0);
+        } finally {
+          fs.rmSync(repo, { recursive: true, force: true });
+        }
       });
 
       it('prints the rules when a session starts', () => {

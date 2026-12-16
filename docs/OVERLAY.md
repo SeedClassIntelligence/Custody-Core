@@ -1,15 +1,17 @@
 # The protocol overlay: the rules inside the assistant's working copy
 
-With the strict protocol on, the copy of the project an AI assistant is given contains four extra files, written by Custody Core:
+With the strict protocol on, the copy of the project an AI assistant is given contains extra files, written by Custody Core to work with **any** agent, not one product:
 
-| File | What it is | Who reads it |
+| File | What it is | Who uses it |
 | --- | --- | --- |
-| `CLAUDE.md` and `AGENTS.md` | The rules in plain words: do not touch the protocol's files, do not work around a refusal, **raise a hold** when unsure (and exactly how), do not say it is done until the independent check has passed, say what you did not do or could not verify. | Any assistant that reads rule files (Claude Code reads `CLAUDE.md`; many others read `AGENTS.md`). |
-| `.claude/settings.json` and `.forge/protocol.mjs` | Two hooks for Claude Code: at the start of a session it prints the rules; before it edits a file it refuses an edit to a protocol file, with the reason and the instruction to raise a hold instead. | Claude Code only. |
+| `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` | The rules in plain words: do not touch the protocol's files, do not work around a refusal, **raise a hold** when unsure (and exactly how), do not say it is done until the independent check has passed, say what you did not do or could not verify. The same text under the names the common tools read. | Any assistant that reads rule files. |
+| `.forge/protocol.mjs` | One small program with no dependencies and no knowledge of any agent. `check <path...>`: says whether paths are protected (exit 2 if so). `guard`: reads a pending edit as JSON on standard input and refuses (exit 2) if it touches a protected file; it finds the path wherever a tool puts it (`file_path`, `filePath`, `path`, `target_file`, lists, nested objects), so different tools' hook formats all work. `staged`: the same check over what git has staged. `start`: prints the rules. | Any tool that can run a command, a script, or a person. |
+| `.forge/githooks/pre-commit` | A git hook that refuses a commit touching a protected file. Enable once in the copy with `git config core.hooksPath .forge/githooks` (the rules tell the assistant to). | Any assistant that commits with git. |
+| `.claude/settings.json` | An adapter for Claude Code: wires `protocol.mjs` into that tool's hooks (print the rules at the start; refuse an edit before it is made). One adapter among possible others; nothing else depends on it. Another tool needs only its own few lines pointing at `node .forge/protocol.mjs guard`. | Claude Code. |
 
 ## What it is, and what it is not
 
-**Guidance and visibility, not enforcement.** Only Claude Code runs hooks, and an assistant can ignore the rule files or the hooks. The enforcement is on the server and does not depend on any of this: the protocol's files cannot be read or changed by a session (`docs/STRICT_PROTOCOL.md`), open holds block promotion (`docs/HOLDS.md`), and the owner's own CI must report a signed pass (step 2). The overlay makes the rules visible at the moment they matter, so an assistant that wants to behave has what it needs and one that does not leaves a record.
+**Guidance and visibility, not enforcement.** An assistant can ignore the rule files or any hook. The enforcement is on the server and knows nothing about which assistant it is talking to: the protocol's files cannot be read or changed by a session (`docs/STRICT_PROTOCOL.md`), open holds block promotion (`docs/HOLDS.md`), and the owner's own CI must report a signed pass. The overlay makes the rules visible at the moment they matter, so an assistant that wants to behave has what it needs and one that does not leaves a record. Raising a hold is a plain HTTP call, available to any agent that connects (the connection itself is agent-neutral: a signed request).
 
 ## Where the files live, and where they do not
 
@@ -22,4 +24,4 @@ With the strict protocol on, the copy of the project an AI assistant is given co
 
 This is Custody Core's own text and hook, not Forge's engine. Forge's files are not copied into your projects; whether to ship Forge itself inside Custody Core is a separate decision for you (it carries no license file).
 
-Tests: `tests/strict_protocol.test.ts` ("step 4"): the fixed contents; the hook program run with real inputs (every spelling of a protocol path refused, everything else let through, nonsense never blocking); the same commit every time; never in the real repository; cannot be edited or deleted by the session.
+Tests: `tests/strict_protocol.test.ts` ("step 4"): the fixed contents; the program run with real inputs (every spelling of a protocol path refused, other tools' JSON shapes, the command line, a real git repository with the pre-commit hook, nonsense never blocking); the same commit every time; never in the real repository; cannot be edited or deleted by the session.
