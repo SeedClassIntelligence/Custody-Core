@@ -8,6 +8,9 @@ import { getAdminPool, getDbPool, runMigrations, verifyServerProjectEvents } fro
 import { addPrincipalKey, registerPrincipal } from '../server/servicePrincipals';
 import { PROTOCOL_PATHS, withProtocolPaths } from '../server/protocolPaths';
 import { GATE_SPEC_HASH, gateWorkflow } from '../server/gateEvidence';
+import { PROTOCOL_VERSION, overlayFiles } from '../server/protocolOverlay';
+import { buildView } from '../server/viewBuilder';
+import { PathRules } from '../server/pathRules';
 import { forgetInstallationTokens } from '../server/github';
 import { assertPoolTargetsTestDb } from './support/safety';
 import { startHarness, Harness } from './support/apiHarness';
@@ -233,8 +236,14 @@ describe('Strict protocol (step 1)', () => {
       await sw(true);
       const s = await startSession(); // allowed to read and write everything: the protocol paths still win
       const dir = await clone(s.id);
-      for (const hidden of ['CLAUDE.md', 'AGENTS.md', 'forge.json', '.claude/settings.json', '.forge/forge.py', '.github/workflows/ci.yml', 'src/nested/CLAUDE.md']) {
+      for (const hidden of ['forge.json', '.forge/forge.py', '.github/workflows/ci.yml', 'src/nested/CLAUDE.md']) {
         expect(fs.existsSync(path.join(dir, hidden)), hidden).toBe(false);
+      }
+      // The project's own rule files are not shown; the files at those names are the protocol overlay (step 4), not the project's.
+      for (const name of ['CLAUDE.md', 'AGENTS.md']) {
+        const text = fs.readFileSync(path.join(dir, name), 'utf8');
+        expect(text, name).toContain('Custody Core strict protocol');
+        expect(text, name).not.toContain("project's own rules");
       }
       for (const shown of ['README.md', 'src/a.ts', 'src/lib/b.ts']) expect(fs.existsSync(path.join(dir, shown)), shown).toBe(true);
 
@@ -271,6 +280,8 @@ describe('Strict protocol (step 1)', () => {
       const dir = await clone(s.id);
       expect(fs.existsSync(path.join(dir, 'CLAUDE.md'))).toBe(true);
       expect(fs.existsSync(path.join(dir, 'forge.json'))).toBe(true);
+      expect(fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8')).toBe("The project's own rules for assistants.\n"); // no overlay when the protocol is off
+      expect(fs.existsSync(path.join(dir, '.forge/protocol.mjs'))).toBe(false);
       write(dir, 'CLAUDE.md', 'Edited by the session, as before.\n');
       commitAll(dir, 'edit the rules');
       const ok = await push(s.id, dir);
@@ -300,7 +311,7 @@ describe('Strict protocol (step 1)', () => {
       const s = await startSession(); // requested and approved with the switch off
       await sw(true);
       const dir = await clone(s.id); // its copy is built now, under the protocol
-      expect(fs.existsSync(path.join(dir, 'CLAUDE.md'))).toBe(false);
+      expect(fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8')).toContain('Custody Core strict protocol');
       expect(fs.existsSync(path.join(dir, '.github/workflows/ci.yml'))).toBe(false);
       expect(fs.existsSync(path.join(dir, 'src/a.ts'))).toBe(true);
       await sw(false);
@@ -658,6 +669,112 @@ describe('Strict protocol (step 1)', () => {
       commitAll(d3, 'rules');
       expect((await push(u.id, d3)).code).toBe(0);
       expect(await holdsOf(u.id)).toHaveLength(0);
+    });
+  });
+
+  describe('step 4: the overlay in the session\'s copy', () => {
+    const files = overlayFiles();
+    const byPath = (p: string) => files.find((f) => f.path === p)!;
+
+    it('is a fixed set of files that depends only on the protocol version, and every one sits on a protocol path', () => {
+      expect(files.map((f) => f.path)).toEqual(['.claude/settings.json', '.forge/protocol.mjs', 'AGENTS.md', 'CLAUDE.md']);
+      expect(JSON.stringify(overlayFiles())).toBe(JSON.stringify(files));
+      expect(byPath('CLAUDE.md').content).toContain(`version ${PROTOCOL_VERSION}`);
+      expect(byPath('CLAUDE.md').content).toBe(byPath('AGENTS.md').content);
+      const rules = new PathRules({ allowedRead: ['**'], allowedWrite: ['**'], prohibited: [...PROTOCOL_PATHS] });
+      for (const f of files) expect(rules.canWrite(f.path), `${f.path} is not writable by a session`).toBe(false);
+      const settings = JSON.parse(byPath('.claude/settings.json').content);
+      expect(settings.hooks.SessionStart[0].hooks[0]).toEqual({ type: 'command', command: 'node .forge/protocol.mjs start' });
+      expect(settings.hooks.PreToolUse[0]).toMatchObject({ matcher: 'Write|Edit|MultiEdit|NotebookEdit', hooks: [{ type: 'command', command: 'node .forge/protocol.mjs guard' }] });
+      // The rules say how to ask, what not to touch, and that a claim is not evidence; and make no promise the server does not keep.
+      const text = byPath('CLAUDE.md').content;
+      expect(text).toContain('/holds');
+      expect(text).toMatch(/claim, not evidence/);
+      expect(text).not.toMatch(/guarantee|always safe|cannot fail/i);
+    });
+
+    describe('the hook program', () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'custody-hook-'));
+      const run = (mode: string, input: string) => {
+        fs.mkdirSync(path.join(dir, '.forge'), { recursive: true });
+        fs.writeFileSync(path.join(dir, '.forge/protocol.mjs'), byPath('.forge/protocol.mjs').content);
+        fs.writeFileSync(path.join(dir, 'CLAUDE.md'), byPath('CLAUDE.md').content);
+        return spawnSync('node', ['.forge/protocol.mjs', mode], { cwd: dir, input, encoding: 'utf8', timeout: 20_000 });
+      };
+      const guard = (file: string, key = 'file_path') => run('guard', JSON.stringify({ tool_name: 'Edit', tool_input: { [key]: file } }));
+      afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+      it('refuses (exit 2, with the reason) an edit to any protocol file, however it is spelled', () => {
+        for (const f of ['CLAUDE.md', 'AGENTS.md', 'forge.json', '.claude/settings.json', '.forge/protocol.mjs', '.github/workflows/ci.yml', 'docs/CLAUDE.md', 'a/b/.claude/x.json', path.join(dir, 'CLAUDE.md'), './CLAUDE.md', 'src/../CLAUDE.md']) {
+          const r = guard(f);
+          expect([r.status, f]).toEqual([2, f]);
+          expect(r.stderr).toMatch(/protocol file/);
+          expect(r.stderr).toMatch(/raise a hold/);
+        }
+        expect(guard('notes.ipynb', 'notebook_path').status).toBe(0);
+        expect(guard('.forge/x', 'notebook_path').status).toBe(2);
+      });
+
+      it('lets everything else through, and never gets in the way of something it does not understand', () => {
+        for (const f of ['src/a.ts', 'README.md', 'src/CLAUDE.md.bak', 'github/workflows/x.yml', '.github/other.yml', '../outside.txt', '/etc/passwd']) expect([guard(f).status, f]).toEqual([0, f]);
+        expect(run('guard', 'not json').status).toBe(0);
+        expect(run('guard', JSON.stringify({ tool_input: {} })).status).toBe(0);
+        expect(run('nonsense', '').status).toBe(0);
+      });
+
+      it('prints the rules when a session starts', () => {
+        const r = run('start', '');
+        expect(r.status).toBe(0);
+        expect(r.stdout).toContain('Custody Core strict protocol is on');
+        expect(r.stdout).toContain('raise a hold');
+      });
+    });
+
+    it('builds the same view commit every time, and a different one without the overlay', async () => {
+      const rules = new PathRules({ allowedRead: ['**'], allowedWrite: ['**'], prohibited: [...PROTOCOL_PATHS] });
+      const build = (overlay?: ReturnType<typeof overlayFiles>, name = 'v') => buildView({ mirrorDir: upstream(), baseCommit: base, rules, outDir: path.join(work, `view-${name}-${crypto.randomUUID()}`), ...(overlay ? { overlay } : {}) });
+      const a = await build(overlayFiles());
+      const b = await build(overlayFiles());
+      const plain = await build();
+      expect(a.viewCommit).toBe(b.viewCommit);
+      expect(a.viewTree).toBe(b.viewTree);
+      expect(plain.viewCommit).not.toBe(a.viewCommit);
+      expect(a.fileCount).toBe(plain.fileCount + overlayFiles().length);
+    });
+
+    it('is never part of the real repository: ordinary work goes through, and the real branch has the project\'s own files and none of the overlay', async () => {
+      await sw(true);
+      const s = await startSession();
+      const dir = await clone(s.id);
+      expect(fs.existsSync(path.join(dir, '.forge/protocol.mjs'))).toBe(true);
+      write(dir, 'src/lib/b.ts', 'export const b = 42;\n');
+      commitAll(dir, 'work');
+      expect((await push(s.id, dir)).code).toBe(0);
+      const show = (file: string) => gl(['show', `refs/heads/session/${s.id}/work:${file}`], upstream());
+      expect(show('src/lib/b.ts').out).toBe('export const b = 42;\n');
+      expect(show('CLAUDE.md').out).toBe("The project's own rules for assistants.\n");
+      expect(show('.claude/settings.json').out).toBe('{}\n');
+      expect(show('.forge/forge.py').out).toBe('# the protocol\n');
+      expect(show('.forge/protocol.mjs').code).not.toBe(0);
+      await sw(false);
+    });
+
+    it('cannot be edited or deleted by the session: the server refuses and raises a question', async () => {
+      await sw(true);
+      const s = await startSession();
+      const dir = await clone(s.id);
+      write(dir, '.forge/protocol.mjs', '// weakened\nprocess.exit(0);\n');
+      commitAll(dir, 'weaken the hook');
+      const refused = await push(s.id, dir);
+      expect(refused.code).not.toBe(0);
+      expect(refused.out).toMatch(/protocol\.mjs/);
+      out1(['reset', '--quiet', '--hard', 'HEAD~1'], dir);
+      out1(['rm', '-q', '-r', '.claude'], dir);
+      commitAll(dir, 'remove the hooks');
+      expect((await push(s.id, dir)).code).not.toBe(0);
+      expect(upstreamHas(s.id)).toBe(false);
+      expect((await db.query(`SELECT 1 FROM session_hold WHERE work_session_id = $1 AND source = 'protocol_path_refused'`, [s.id])).rowCount).toBe(1);
+      await sw(false);
     });
   });
 });
