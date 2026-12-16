@@ -154,8 +154,9 @@ const schemas: J = {
   Hold: obj({
     id: ref('Uuid'), work_session_id: ref('Uuid'), source: { type: 'string', enum: ['agent', 'protocol_path_refused', 'gate_failed'] },
     raised_by: obj({ kind: { type: 'string', enum: ['agent', 'server'] }, principal_id: ref('Uuid') }, ['kind']), reason: str({ maxLength: 2000 }), subject_commit: nullable(ref('Sha1')),
-    status: { type: 'string', enum: ['open', 'cleared'] }, created_at: ref('Timestamp'), cleared_at: nullable(ref('Timestamp')), clear_note: nullable(str())
-  }, ['id', 'work_session_id', 'source', 'reason', 'status']),
+    status: { type: 'string', enum: ['open', 'cleared'] }, created_at: ref('Timestamp'), cleared_at: nullable(ref('Timestamp')), clear_note: nullable(str()),
+    cleared_by: nullable(obj({ creator_id: ref('Uuid'), member: nullable(str()) }))
+  }, ['id', 'work_session_id', 'source', 'reason', 'status'], { description: 'The owner routes include `cleared_by` (who answered); the machine routes never do.' }),
   HoldRequest: obj({ reason: str({ minLength: 1, maxLength: 2000, description: 'Plain text: what you need answered. It goes into the project\'s permanent record, so it is checked for secrets first.' }) }, ['reason']),
   SessionCommits: obj({ session_id: ref('Uuid'), commits: arr(obj({ view_sha: ref('Sha1'), real_sha: ref('Sha1'), parent_view_sha: ref('Sha1'), declared_author: str(), created_at: ref('Timestamp') })) }),
   EvidenceSubmission: obj(

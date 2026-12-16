@@ -24,6 +24,7 @@ export async function authFetch(input: string): Promise<Response> {
       { id: 'a2', name: 'Cursor', kind: 'cursor', status: 'suspended', access: 'look_only', project_ids: [PROJECT], created_at: ago(100), last_seen_at: null, key_fingerprint: 'f'.repeat(64) }
     ] });
   }
+  if (path.endsWith('/holds')) return json({ holds: [{ id: 'h1', work_session_id: 's1', source: 'agent', raised_by: { kind: 'agent', principal_id: 'p' }, reason: 'This touches the login code, which I was not asked to change, and two reasonable approaches differ in what they cost the user. Which should I take, and may I go ahead without a test for the old path?', subject_commit: null, status: 'open', created_at: ago(2), cleared_at: null, clear_note: null, cleared_by: null }] });
   if (path.endsWith('/work-sessions')) {
     return json({ work_sessions: [{ id: 's1', project_id: PROJECT, session_type: 'automated_work_session', status: 'requested', objective: 'Add a long descriptive objective to see how it wraps on a narrow screen without breaking the layout of the page', executor: { type: 'ai_assistant', display_name: 'Engine', model: 'model-with-a-long-name' }, access: { repository: 'read_and_push', allowed_read_paths: ['src/**'], allowed_write_paths: ['src/lib/very/deep/path/**'], prohibited_paths: ['.env'] }, evidence_requirements: [], created_at: ago(2) }] });
   }

@@ -46,6 +46,12 @@ export const holdView = (r: any) => ({
   cleared_by: r.cleared_by_creator_id ? { creator_id: r.cleared_by_creator_id, member: r.cleared_by_member ?? null } : null
 });
 
+/** What an agent sees of a hold: never who cleared it (that is the owner's or a member's name). Its answer, `clear_note`, is shown. */
+export const machineHoldView = (r: any) => {
+  const { cleared_by: _who, ...rest } = holdView(r);
+  return rest;
+};
+
 async function inTransaction<T>(pool: pg.Pool, work: (c: pg.PoolClient) => Promise<T>): Promise<T> {
   const c = await pool.connect();
   try {
@@ -99,7 +105,7 @@ export async function raiseAgentHold(pool: pg.Pool, principal: AuthenticatedPrin
       { project_id: s.project_id, actor_type: 'system', actor_id: `principal:${principal.id}`, action: 'hold.raised', subject_type: 'work_session', subject_id: s.id, payload: { hold_id: row.id, source: 'agent', reason, principal_id: principal.id } },
       c
     );
-    return holdView(row);
+    return machineHoldView(row);
   });
 }
 
@@ -215,7 +221,7 @@ holdsV2Router.get('/:id/holds', requireScope('work-sessions:read'), async (req, 
     ).rowCount;
     if (!own) return res.status(404).json({ error: 'No such work session.' });
     const rows = (await pool.query('SELECT * FROM session_hold WHERE work_session_id = $1 ORDER BY created_at', [req.params.id.toLowerCase()])).rows;
-    res.json({ holds: rows.map(holdView) });
+    res.json({ holds: rows.map(machineHoldView) });
   } catch (err) {
     fail(res, err, 'reading holds');
   }

@@ -121,6 +121,19 @@ export interface EvidenceRequirementInput {
   max_age_seconds?: number | null;
 }
 
+export interface Hold {
+  id: string;
+  work_session_id: string;
+  source: 'agent' | 'protocol_path_refused' | 'gate_failed';
+  raised_by: { kind: 'agent' | 'server'; principal_id?: string };
+  reason: string;
+  subject_commit: string | null;
+  status: 'open' | 'cleared';
+  created_at: string;
+  cleared_at: string | null;
+  clear_note: string | null;
+}
+
 export interface WorkSessionRequest {
   project_id: string;
   repository_id: string;
@@ -256,6 +269,14 @@ export class CustodyCoreClient {
   /** Scope work-sessions:close-own. */
   closeWorkSession(id: string) {
     return this.post<{ session_id: string; status: SessionStatus }>(`/work-sessions/${id}/close`);
+  }
+  /** Scope holds:raise; only the requester. A question the session may not answer for itself: while one is open the session cannot be promoted, and only the owner can clear it. */
+  async raiseHold(id: string, reason: string) {
+    return (await this.post<{ hold: Hold }>(`/work-sessions/${id}/holds`, { reason })).hold;
+  }
+  /** Scope work-sessions:read; only the requester. Open and cleared; a cleared hold carries the owner's answer in `clear_note`. */
+  async listHolds(id: string) {
+    return (await this.get<{ holds: Hold[] }>(`/work-sessions/${id}/holds`)).holds;
   }
   /** Scope repositories:push-session; only the requester. First call prepares the session and issues the credential; later calls replace it. */
   issueSessionCredential(id: string) {

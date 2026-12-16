@@ -3436,6 +3436,32 @@
                 "type": "null"
               }
             ]
+          },
+          "cleared_by": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "creator_id": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "member": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -3445,7 +3471,8 @@
           "reason",
           "status"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "The owner routes include `cleared_by` (who answered); the machine routes never do."
       },
       "HoldRequest": {
         "type": "object",

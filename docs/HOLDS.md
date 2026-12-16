@@ -15,6 +15,8 @@ New agents connected from the app get the `holds:raise` scope. Agents connected 
 
 A later passing check does **not** clear a failing-check hold: the evidence becomes satisfied, but the question is still yours to answer.
 
+The assistant sees the answer (`clear_note`) but never who gave it.
+
 ## The record
 
 `hold.raised` (who: the assistant's principal, or the server; the reason; the source and commit) and `hold.cleared` (who: you, or the member who acted for you; your answer) in the project's tamper-evident record.
