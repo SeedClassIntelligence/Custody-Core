@@ -1,6 +1,6 @@
 # Design note: "Strict protocol" (Forge) as a Custody Core feature
 
-**Status: the three decisions in section 8 were made by the owner (2026-12-14). No code has been written for this yet.** The rest of the note is still a proposal for the owner to accept, change or reject; where a point is not decided it says so (section 9).
+**Status: the three decisions in section 8 were made by the owner (2026-12-14). All five build steps are built (section 10).** The rest of the note is still a proposal for the owner to accept, change or reject; where a point is not decided it says so (section 9).
 
 ## 1. The point
 
@@ -16,7 +16,7 @@ What it can and cannot promise, stated once and plainly: it cannot make an agent
 
 | Layer | What | Hard or soft |
 | --- | --- | --- |
-| **Inject** | The session's working copy contains the protocol: Forge's files, Claude Code hooks, the rules in `CLAUDE.md` / `AGENTS.md`. Added to the *view*, never committed to the customer's repo. | Soft. Only Claude Code runs the hooks; other agents get the rules text. An agent can ignore them. |
+| **Inject** | The session's working copy contains the protocol: Forge's files, Claude Code hooks, the rules in `CLAUDE.md` / `AGENTS.md`. Added to the *view*, never committed to the customer's repo. | Soft. Built agent-neutral: rules under several tools' file names, one program any tool or a git hook can call, and a Claude Code adapter as one adapter among possible others. An agent can ignore all of it. |
 | **Refuse** | The gateway rejects any push that touches the protocol paths (they are added to the session's prohibited paths automatically). | **Hard.** The agent cannot change this. |
 | **Prove** | A `forge.gate` evidence is required before promotion, signed by a CI principal the agent does not control, tied to the exact commit. | **Hard**, to the extent the CI is not the agent's. |
 | **Decide** | Open holds block promotion; only the owner or a project admin clears one; only the owner promotes. | **Hard.** |
@@ -60,7 +60,7 @@ The session view is already a separate one-commit repository built by the server
 
 - **Deterministic:** the overlay content depends only on the protocol version, so the view is still rebuilt to the identical commit.
 - **Never reaches the real repository:** the overlay files do not exist there; a push touching them is refused (section 3.1).
-- **Honest limit:** the hooks run only in Claude Code and an agent can bypass them. Their value is guidance and visibility, not enforcement; the enforcement is layers Refuse, Prove and Decide.
+- **Honest limit:** an agent can bypass the hooks and the rules text (which tools honor which file is theirs to decide). Their value is guidance and visibility, not enforcement; the enforcement is layers Refuse, Prove and Decide.
 
 ## 7. What changes in the product
 
@@ -95,7 +95,7 @@ What these commit the build to:
 
 ## 10. Build order (each step needs the owner's go-ahead)
 
-**Steps 1, 1b and 2 are built** (see `docs/STRICT_PROTOCOL.md`): the per-project switch and its screen, the protected paths for sessions and doors, and the required `forge.gate` evidence with the CI setup card. Steps 3 to 5 are not started.
+**All five steps are built** (see `docs/STRICT_PROTOCOL.md`): the per-project switch and its screen, the protected paths for sessions and doors, and the required `forge.gate` evidence with the CI setup card; holds; the overlay (Custody Core's own rules text and hooks, not Forge's engine); the reliability record (counts from the project's own records, not a score).
 
 1. Protocol paths and the project switch (server rule only, nothing visible to agents). Tests: a push touching a protocol path is refused; sessions of a project with the switch off are unchanged.
 2. Required `forge.gate` evidence added automatically, plus the CI principal wizard and workflow file.

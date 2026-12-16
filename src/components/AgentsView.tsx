@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Bot, Copy, Check, Download, AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
 import { Project } from '../types/custody';
-import { Agent, connectAgent, changeAgent, fetchAgent, fetchAgents } from '../utils/agentsApi';
+import { Agent, connectAgent, changeAgent, fetchAgent, fetchAgents, AgentRecord, fetchAgentRecord } from '../utils/agentsApi';
 import { agentBrief, agentFile, makeAgentKey } from '../utils/agentKey';
 
 const KINDS = [
@@ -206,8 +206,53 @@ const Wizard: React.FC<{ project: Project; existing: Agent[]; onClose: (connecte
 
 const STATUS: Record<Agent['status'], string> = { active: 'Connected', suspended: 'Paused', revoked: 'Disconnected' };
 
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** A plain-words record of what happened in this agent's sessions. Counts from the project's own records; never a score. */
+const RecordPanel: React.FC<{ agentId: string }> = ({ agentId }) => {
+  const [rec, setRec] = useState<AgentRecord | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetchAgentRecord(agentId).then(
+      (r) => live && setRec(r),
+      (e) => live && setError(e.message)
+    );
+    return () => {
+      live = false;
+    };
+  }, [agentId]);
+  if (error) return <div className="text-xs text-rose-300" role="alert">{error}</div>;
+  if (!rec) return <div className="text-xs text-zinc-500">Loading…</div>;
+  if (rec.sessions.total === 0) return <p className="text-xs text-zinc-400">No sessions yet, so there is nothing to show.</p>;
+  const c = rec.independent_check;
+  const refused = Object.entries(rec.pushes.refused_by_reason).map(([k, n]) => `${n} ${k.replace(/_/g, ' ')}`).join(', ');
+  return (
+    <section aria-label="Track record" className="text-xs text-zinc-300 space-y-1 bg-zinc-900 border border-zinc-800 rounded-lg p-3">
+      <div>{plural(rec.sessions.total, 'session')} so far: {Object.entries(rec.sessions.by_status).map(([k, n]) => `${n} ${k.replace(/_/g, ' ')}`).join(', ')}.</div>
+      <div>
+        Pushes: {rec.pushes.accepted} accepted, {rec.pushes.refused} refused{refused ? ` (${refused})` : ''}.
+      </div>
+      <div>
+        Questions: {rec.holds.raised_by_agent} raised by the agent, {rec.holds.raised_by_server} raised by the server, {rec.holds.open} still open.
+      </div>
+      <div>
+        Promotions of its work: {rec.promotions.completed} completed, {rec.promotions.pending} waiting, {rec.promotions.rejected} rejected, {rec.promotions.failed} failed.
+      </div>
+      {c.sessions_checked > 0 && (
+        <div>
+          Your independent check, on each session's latest work: {c.passed} passed, {c.failed} failed, {c.no_result} with no result yet, {c.nothing_pushed} where nothing was pushed.
+        </div>
+      )}
+      <p className="text-[11px] text-zinc-500 pt-1">{rec.note}</p>
+    </section>
+  );
+};
+
 const AgentRow: React.FC<{ agent: Agent; onChanged: () => void }> = ({ agent, onChanged }) => {
   const [confirming, setConfirming] = useState(false);
+  const [showRecord, setShowRecord] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const act = async (a: 'pause' | 'resume' | 'disconnect') => {
@@ -235,6 +280,12 @@ const AgentRow: React.FC<{ agent: Agent; onChanged: () => void }> = ({ agent, on
         </div>
         <span className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded border ${agent.status === 'active' ? 'border-emerald-800 text-emerald-300 bg-emerald-950/50' : agent.status === 'suspended' ? 'border-amber-800 text-amber-300 bg-amber-950/50' : 'border-zinc-700 text-zinc-400 bg-zinc-900'}`}>{STATUS[agent.status]}</span>
       </div>
+      <div className="text-xs">
+        <button onClick={() => setShowRecord(!showRecord)} aria-expanded={showRecord} className="text-indigo-300 hover:text-indigo-200">
+          {showRecord ? 'Hide track record' : 'Track record'}
+        </button>
+      </div>
+      {showRecord && <RecordPanel agentId={agent.id} />}
       {agent.status !== 'revoked' && (
         <div className="flex flex-wrap items-center gap-3 text-xs">
           {agent.status === 'active' ? (

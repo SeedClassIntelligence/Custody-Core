@@ -3,6 +3,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { gitEnv } from './gateway/mirror';
 import { PathRules, isRegularFileMode, repoPathProblem } from './pathRules';
+import type { OverlayFile } from './protocolOverlay';
 
 /**
  * The filtered view of a repository (docs/integration/PHASE5_DESIGN.md, 3 and 4.4).
@@ -172,6 +173,8 @@ export interface BuildViewOptions {
   /** Where the view repository is created (replaced if it exists). */
   outDir: string;
   limits?: ViewLimits;
+  /** Generated files added to the view after the rules have been applied (docs/OVERLAY.md). They replace a file of the same name; they are never in the real repository. */
+  overlay?: OverlayFile[];
 }
 
 export async function buildView(opts: BuildViewOptions): Promise<ViewResult> {
@@ -211,6 +214,15 @@ export async function buildView(opts: BuildViewOptions): Promise<ViewResult> {
       throw new ViewBuildError('too_large', `The files this session may read are larger than the limit of ${Math.round(limits.maxBytes / (1024 * 1024))} MiB. Narrow the allowed read paths.`);
     }
   }
+  const overlay = opts.overlay ?? [];
+  const overlayPaths = new Set(overlay.map((o) => o.path));
+  for (const o of overlay) if (repoPathProblem(o.path) !== null) throw new ViewBuildError('git_failed', `The overlay file ${o.path} has an invalid path.`);
+  for (let i = included.length - 1; i >= 0; i--) {
+    if (overlayPaths.has(included[i].path!)) {
+      totalBytes -= included[i].size;
+      included.splice(i, 1);
+    }
+  }
   if (included.length === 0) throw new ViewBuildError('no_files', 'None of the repository\'s files match the allowed read paths, so there is nothing to give the session.');
 
   // 2. build in a scratch place next to the destination, and move it into place only when it is complete and checked
@@ -218,7 +230,14 @@ export async function buildView(opts: BuildViewOptions): Promise<ViewResult> {
   const scratch = fs.mkdtempSync(path.join(path.dirname(opts.outDir), '.view-build-'));
   try {
     const indexFile = path.join(scratch, 'index');
-    const records = Buffer.concat(included.map((e) => Buffer.concat([Buffer.from(`${e.mode} ${e.sha}\t`), Buffer.from(e.path!, 'utf8'), Buffer.from([0])])));
+    // The overlay's files become objects in the mirror (unreachable until the view commit is packed), like the tree and the commit.
+    const overlayEntries: Array<{ mode: string; sha: string; path: string; size: number }> = [];
+    for (const o of overlay) {
+      const sha = (await mustGit(mirrorDir, ['hash-object', '-w', '--stdin'], `storing ${o.path}`, { input: Buffer.from(o.content, 'utf8') })).toString().trim();
+      overlayEntries.push({ mode: o.mode, sha, path: o.path, size: Buffer.byteLength(o.content, 'utf8') });
+      totalBytes += Buffer.byteLength(o.content, 'utf8');
+    }
+    const records = Buffer.concat([...included.map((e) => ({ mode: e.mode, sha: e.sha, path: e.path! })), ...overlayEntries].map((e) => Buffer.concat([Buffer.from(`${e.mode} ${e.sha}\t`), Buffer.from(e.path!, 'utf8'), Buffer.from([0])])));
     await mustGit(mirrorDir, ['update-index', '-z', '--index-info'], 'preparing the view index', { input: records, env: { GIT_INDEX_FILE: indexFile } });
     const tree = (await mustGit(mirrorDir, ['write-tree'], 'writing the view tree', { env: { GIT_INDEX_FILE: indexFile } })).toString().trim();
     const commit = (
@@ -233,7 +252,7 @@ export async function buildView(opts: BuildViewOptions): Promise<ViewResult> {
     await packInto(mirrorDir, viewDir, commit);
     await mustGit(viewDir, ['update-ref', 'refs/heads/main', commit], 'setting the view branch');
     await mustGit(viewDir, ['symbolic-ref', 'HEAD', 'refs/heads/main'], 'setting the view HEAD');
-    await assertExact(viewDir, commit, included.length);
+    await assertExact(viewDir, commit, included.length + overlay.length);
 
     fs.rmSync(opts.outDir, { recursive: true, force: true });
     fs.renameSync(viewDir, opts.outDir);
@@ -241,7 +260,7 @@ export async function buildView(opts: BuildViewOptions): Promise<ViewResult> {
       viewCommit: commit,
       viewTree: tree,
       baseCommit,
-      fileCount: included.length,
+      fileCount: included.length + overlay.length,
       totalBytes,
       excludedCount: entries.length - included.length,
       omitted

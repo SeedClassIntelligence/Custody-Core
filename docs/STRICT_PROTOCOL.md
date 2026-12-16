@@ -52,10 +52,21 @@ Limits, stated plainly: this does not make the gate itself trustworthy. If your 
 
 Tests: `tests/strict_protocol.test.ts` ("step 2"), which runs the workflow's own signing step, taken out of the generated file, against the real server, and `tests/strict_protocol_screen.test.tsx` for the setup steps.
 
-## What is not built yet (so what this does not protect)
+## Holds (step 3)
 
-- **Holds**, **the overlay in the agent's copy**, **the screens beyond this switch**, and the **reliability record**: steps 3 to 5 of the design.
+With the protocol on, the server raises a hold when a push tries to change the protocol's own files, and when your independent check reports a failure; an assistant can raise its own at any time. Open holds block promotion until you (or an admin) answer them. Details: `docs/HOLDS.md`.
+
+## The overlay (step 4)
+
+The assistant's copy carries the rules in plain words (under the names the common tools read), one small program any tool or git hook can call to refuse an edit to a protocol file before it is made, and an adapter for Claude Code; nothing depends on any one agent. Guidance, not enforcement; never in your real repository. Details: `docs/OVERLAY.md`.
+
+## The reliability record (step 5)
+
+Each connected agent has a plain record of its sessions: pushes accepted and refused, questions raised, promotions, and what your independent check found. Counts, not a score. Details: `docs/RELIABILITY.md`.
+
+## What this does not protect
+
 - It does not stop an agent from reading or sending anything it *is* allowed to read.
-- Because the protocol paths are *prohibited*, not merely read-only, a project's own `CLAUDE.md`, `AGENTS.md` and `.github/workflows` are also hidden from the agent's copy. That follows the design note as written; making them read-only for the agent instead is a small change if you prefer it.
+- Because the protocol paths are *prohibited*, not merely read-only, a project's own `CLAUDE.md`, `AGENTS.md` and `.github/workflows` are also hidden from the agent's copy (the files at the first two names are the overlay's). That follows the design note as written; making them read-only for the agent instead is a small change if you prefer it.
 
 Tests: `tests/strict_protocol.test.ts` (the switch and who may change it; the stored rules; real git through the session gateway: files hidden, a push refused, ordinary work unaffected, a running session reached, a session requested before the switch reached, the stricter rule kept when it is turned off). Each of the three places above is covered by a test that fails if it is removed.

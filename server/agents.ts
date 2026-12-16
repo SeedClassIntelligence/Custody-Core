@@ -2,6 +2,7 @@ import express from 'express';
 import type pg from 'pg';
 import { getDbPool } from './db';
 import { creatorOf } from './auth';
+import { reliabilityRecord } from './reliability';
 import { PrincipalError, addPrincipalKey, registerPrincipal, setPrincipalStatus } from './servicePrincipals';
 
 /**
@@ -18,11 +19,11 @@ export const MAX_AGENTS_PER_OWNER = 50;
 export const AGENT_PRESETS = {
   propose: {
     label: 'Work on my code',
-    scopes: ['work-sessions:request', 'work-sessions:read', 'work-sessions:close-own', 'repositories:push-session']
+    scopes: ['work-sessions:request', 'work-sessions:read', 'work-sessions:close-own', 'repositories:push-session', 'holds:raise']
   },
   look_only: {
     label: 'Look only',
-    scopes: ['work-sessions:request', 'work-sessions:read', 'work-sessions:close-own']
+    scopes: ['work-sessions:request', 'work-sessions:read', 'work-sessions:close-own', 'holds:raise']
   }
 } as const;
 type Preset = keyof typeof AGENT_PRESETS;
@@ -37,8 +38,12 @@ export class AgentError extends Error {
   }
 }
 
-const presetOf = (scopes: string[]): Preset | 'custom' =>
-  scopes.includes('repositories:push-session') ? 'propose' : (AGENT_PRESETS.look_only.scopes as readonly string[]).every((s) => scopes.includes(s)) && scopes.length === AGENT_PRESETS.look_only.scopes.length ? 'look_only' : 'custom';
+// holds:raise is not part of what tells the two choices apart (agents connected before it existed do not have it).
+const presetOf = (all: string[]): Preset | 'custom' => {
+  const scopes = all.filter((x) => x !== 'holds:raise');
+  const base = (p: Preset) => AGENT_PRESETS[p].scopes.filter((x) => x !== 'holds:raise');
+  return scopes.includes('repositories:push-session') ? 'propose' : base('look_only').every((x) => scopes.includes(x)) && scopes.length === base('look_only').length ? 'look_only' : 'custom';
+};
 
 const agentView = (r: any) => ({
   id: r.id,
@@ -160,6 +165,20 @@ agentsRouter.post('/', async (req, res) => {
     res.status(201).json(await connectAgent(pool, creatorOf(res).id, req.body));
   } catch (err) {
     fail(res, err, 'connecting an agent');
+  }
+});
+
+agentsRouter.get('/:id/record', async (req, res) => {
+  const pool = db(res);
+  if (!pool) return;
+  try {
+    const row = await ownAgent(pool, creatorOf(res).id, req.params.id);
+    // A member limited to some projects sees only agents that work on those (the same rule as the list).
+    const accessible = (res.locals.accessibleProjects as string[] | null | undefined) ?? null;
+    if (accessible && !(row.allowed_project_ids && (row.allowed_project_ids as string[]).some((p) => accessible.includes(p)))) throw new AgentError(404, 'No such agent.', 'not_found');
+    res.json({ agent: { id: row.id, name: row.name }, record: await reliabilityRecord(pool, creatorOf(res).id, row.id) });
+  } catch (err) {
+    fail(res, err, 'reading an agent\'s record');
   }
 });
 

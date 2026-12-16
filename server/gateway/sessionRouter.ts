@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { withProtocolPaths } from '../protocolPaths';
+import { protocolPathsAmong, raiseServerHold } from '../holds';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -101,6 +102,7 @@ interface SessionAccess {
   author: { name: string; email: string };
   principalId: string | null;
   sponsorId: string;
+  strict: boolean;
 }
 
 type Lookup = { ok: true; access: SessionAccess } | { ok: false; status: number; message: string };
@@ -154,7 +156,8 @@ async function lookup(token: string, sessionId: string, fullName: string): Promi
       rules: { allowedRead: row.allowed_read_paths, allowedWrite: row.allowed_write_paths, prohibited: withProtocolPaths(row.prohibited_paths, row.strict_protocol) },
       author: authorFor({ id: sessionId, ...row }),
       principalId: row.requested_by_principal_id,
-      sponsorId: row.sponsor_id
+      sponsorId: row.sponsor_id,
+      strict: row.strict_protocol === true
     }
   };
 }
@@ -363,6 +366,22 @@ sessionGatewayRouter.use(async (req, res) => {
         ...(outcome.scanner ? { scanner: outcome.scanner } : {}),
         ...(outcome.upstream_detail ? { upstream_detail: outcome.upstream_detail } : {})
       });
+      // With the strict protocol on, an attempt to change the protocol's own files is a question for the owner: it raises a hold, so the session cannot be promoted until answered.
+      if (a.strict && outcome.reason === 'path_not_allowed') {
+        const touched = protocolPathsAmong(outcome.paths);
+        if (touched.length) {
+          try {
+            await raiseServerHold(db, {
+              sessionId,
+              projectId: a.projectId,
+              source: 'protocol_path_refused',
+              reason: `A push was refused because it tried to change the protocol's own files: ${touched.slice(0, 20).join(', ')}${touched.length > 20 ? ` and ${touched.length - 20} more` : ''}.`
+            });
+          } catch (err: any) {
+            console.error('[session-gateway] could not raise the hold for a refused protocol push:', err?.message ?? err);
+          }
+        }
+      }
     }
   };
 

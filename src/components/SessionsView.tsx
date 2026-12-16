@@ -3,8 +3,7 @@ import { GitPullRequest, AlertTriangle, CheckCircle2, XCircle } from 'lucide-rea
 import {
   WorkSession, EvidenceReport, Contribution, Attestation, Promotion, Authority,
   fetchWorkSessions, approveWorkSession, rejectWorkSession, fetchEvidence, fetchAttribution, fetchAttestations, deliverAttestation, attestationStatementToSign,
-  fetchSessionPromotions, requestPromotion, approvePromotion, rejectPromotion, fetchAuthorities
-} from '../utils/integrationApi';
+  fetchSessionPromotions, requestPromotion, approvePromotion, rejectPromotion, fetchAuthorities, Hold, clearHold, fetchHolds } from '../utils/integrationApi';
 
 const STATUS_STYLE: Record<string, string> = {
   requested: 'bg-amber-950/60 text-amber-300 border-amber-800',
@@ -332,6 +331,66 @@ const PromotionPanel: React.FC<{ projectId: string; session: WorkSession; items:
   );
 };
 
+
+// --- Holds -----------------------------------------------------------------------------------------------------------
+
+const HOLD_SOURCE: Record<Hold['source'], string> = {
+  agent: 'Raised by the assistant',
+  protocol_path_refused: 'Raised by the server: a push tried to change the protocol\'s own files',
+  gate_failed: 'Raised by the server: your independent check reported a failure'
+};
+
+/** Questions the session may not answer for itself. While one is open the session cannot be promoted; only you (or an admin) can answer it, with a note. */
+const HoldsPanel: React.FC<{ projectId: string; session: WorkSession; onChanged: () => void }> = ({ projectId, session, onChanged }) => {
+  const [holds, setHolds] = useState<Hold[] | null>(null);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const { busy, error, run } = useAction();
+  const load = useCallback(() => {
+    fetchHolds(projectId, { sessionId: session.id }).then(setHolds).catch(() => setHolds([]));
+  }, [projectId, session.id]);
+  useEffect(load, [load]);
+  if (!holds || holds.length === 0) return null;
+  const open = holds.filter((h) => h.status === 'open');
+  return (
+    <section aria-label="Holds" className="space-y-2">
+      <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Questions waiting for you ({open.length} open)</h4>
+      {open.length > 0 && <p className="text-xs text-amber-200">This session cannot be promoted until each open question below is answered.</p>}
+      {holds.map((h) => (
+        <div key={h.id} className={`border rounded-lg p-3 text-xs space-y-1.5 ${h.status === 'open' ? 'border-amber-800 bg-amber-950/20' : 'border-zinc-800 bg-zinc-950'}`}>
+          <div className="text-zinc-400">{HOLD_SOURCE[h.source]} · {when(h.created_at)}</div>
+          <div className="text-zinc-100 whitespace-pre-wrap break-words">{h.reason}</div>
+          {h.status === 'cleared' ? (
+            <div className="text-zinc-400 whitespace-pre-wrap break-words">Answered{h.cleared_by?.member ? ` by ${h.cleared_by.member}` : ''}: {h.clear_note}</div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <input
+                aria-label="Your answer"
+                placeholder="Your answer (required)"
+                className="flex-1 min-w-[12rem] bg-zinc-900 border border-zinc-700 rounded px-2 py-1.5"
+                value={notes[h.id] ?? ''}
+                onChange={(e) => setNotes({ ...notes, [h.id]: e.target.value })}
+              />
+              <button
+                disabled={busy || !(notes[h.id] ?? '').trim()}
+                className="bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white font-semibold px-3 py-1.5 rounded-lg"
+                onClick={async () => {
+                  if (await run(() => clearHold(projectId, session.id, h.id, notes[h.id] ?? ''))) {
+                    load();
+                    onChanged();
+                  }
+                }}
+              >
+                Answer and clear
+              </button>
+            </div>
+          )}
+        </div>
+      ))}
+      {error && <div className="text-xs text-rose-300" role="alert">{error}</div>}
+    </section>
+  );
+};
+
 // --- A session ---------------------------------------------------------------------------------------------------------
 
 const SessionDetail: React.FC<{ projectId: string; session: WorkSession; onChanged: () => void }> = ({ projectId, session, onChanged }) => {
@@ -382,6 +441,7 @@ const SessionDetail: React.FC<{ projectId: string; session: WorkSession; onChang
           <p className="text-[11px] text-zinc-500">Shown as plain text. It was written by the requester, so treat it as a claim, not as fact.</p>
         </div>
       </div>
+      <HoldsPanel projectId={projectId} session={session} onChanged={reload} />
       <EvidencePanel report={evidence} session={session} />
       <AttributionPanel items={attribution} />
       <AttestationPanel projectId={projectId} session={session} items={attestations} onChanged={reload} />
@@ -397,7 +457,7 @@ const PathList: React.FC<{ label: string; paths?: string[] }> = ({ label, paths 
     </div>
   ) : null;
 
-const SessionRow: React.FC<{ projectId: string; session: WorkSession; onChanged: () => void }> = ({ projectId, session, onChanged }) => {
+const SessionRow: React.FC<{ projectId: string; session: WorkSession; held?: number; onChanged: () => void }> = ({ projectId, session, held = 0, onChanged }) => {
   const [open, setOpen] = useState(session.status === 'requested');
   const [reason, setReason] = useState('');
   const { busy, error, run } = useAction();
@@ -412,7 +472,10 @@ const SessionRow: React.FC<{ projectId: string; session: WorkSession; onChanged:
             {ex?.model ? ` · ${ex.model}` : ''} · requested {when(session.created_at)}
           </div>
         </button>
-        <StatusBadge status={session.status} />
+        <div className="flex flex-col items-end gap-1">
+          <StatusBadge status={session.status} />
+          {held > 0 && <span className="text-[11px] text-amber-200 border border-amber-800 bg-amber-950/40 rounded-full px-2 py-0.5">{held} open question{held === 1 ? '' : 's'}</span>}
+        </div>
       </div>
       {session.status === 'requested' && (
         <div className="flex flex-wrap items-center gap-2 mt-3 text-xs">
@@ -434,8 +497,12 @@ const SessionRow: React.FC<{ projectId: string; session: WorkSession; onChanged:
 
 export const SessionsView: React.FC<{ projectId: string; onCountChange?: (waiting: number) => void }> = ({ projectId, onCountChange }) => {
   const [sessions, setSessions] = useState<WorkSession[] | null>(null);
+  const [held, setHeld] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => {
+    fetchHolds(projectId, { status: 'open' })
+      .then((hs) => setHeld(hs.reduce<Record<string, number>>((m, h) => ((m[h.work_session_id] = (m[h.work_session_id] ?? 0) + 1), m), {})))
+      .catch(() => setHeld({})); // a nicety: the list works without it
     fetchWorkSessions(projectId)
       .then((s) => {
         const automated = s.filter((x) => x.session_type !== 'human_door');
@@ -461,7 +528,7 @@ export const SessionsView: React.FC<{ projectId: string; onCountChange?: (waitin
       {error && <div className="text-xs text-rose-300 bg-rose-950/40 border border-rose-900 rounded p-3" role="alert">{error}</div>}
       {sessions === null && !error && <p className="text-xs text-zinc-500">Loading...</p>}
       {sessions && sessions.length === 0 && <p className="text-xs text-zinc-500 bg-zinc-950 border border-zinc-800 rounded-xl p-6 text-center">No automated sessions have been requested for this project.</p>}
-      {sessions?.map((s) => <SessionRow key={s.id} projectId={projectId} session={s} onChanged={load} />)}
+      {sessions?.map((s) => <SessionRow key={s.id} projectId={projectId} session={s} held={held[s.id] ?? 0} onChanged={load} />)}
     </div>
   );
 };

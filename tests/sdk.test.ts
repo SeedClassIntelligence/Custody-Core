@@ -149,7 +149,7 @@ describe('SDK and OpenAPI description, against the real application', () => {
     await db.query(`INSERT INTO github_installation (creator_id, installation_id, account_login, account_type, connected_by_github_login) VALUES ($1, $2, $3, 'Organization', 'octo')`, [creator.id, INSTALLATION, ORG]);
     projectId = (await db.query(`INSERT INTO project (creator_id, name, purpose, status) VALUES ($1, 'SDK', 'x', 'active') RETURNING id`, [creator.id])).rows[0].id;
     repoId = (await db.query(`INSERT INTO repository (project_id, github_repo_id, full_name) VALUES ($1, '1', $2) RETURNING id`, [projectId, APP])).rows[0].id;
-    requester = await principal('requester', ['work-sessions:request', 'work-sessions:read', 'work-sessions:close-own', 'repositories:push-session', 'attestations:submit']);
+    requester = await principal('requester', ['work-sessions:request', 'work-sessions:read', 'work-sessions:close-own', 'repositories:push-session', 'attestations:submit', 'holds:raise']);
     ci = await principal('ci', ['evidence:submit']);
     ciEs = await principal('ci-es', ['evidence:submit'], 'ES256');
     promoter = await principal('promoter', ['repositories:promote', 'work-sessions:read']);
@@ -242,6 +242,21 @@ describe('SDK and OpenAPI description, against the real application', () => {
       expect(commits).toHaveLength(1);
       commit = commits[0].real_sha;
     }, 240_000);
+
+    it('the requester raises a hold with the SDK, reads it, and only the owner can answer it', async () => {
+      const raised = await requester.client.raiseHold(sessionId, 'Should I also update the docs for this change?');
+      expect(raised).toMatchObject({ source: 'agent', status: 'open', work_session_id: sessionId });
+      expect((await requester.client.listHolds(sessionId)).map((h) => h.id)).toEqual([raised.id]);
+      await expectError(() => requester.client.raiseHold(sessionId, ''), 400);
+      await expectError(() => requester.client.listHolds(crypto.randomUUID()), 404);
+      const cleared = await owner(creator, 'POST', `/projects/${projectId}/work-sessions/${sessionId}/holds/${raised.id}/clear`, { note: 'Yes, update the docs.' });
+      expect(cleared.status, JSON.stringify(cleared.body)).toBe(200);
+      const after = await requester.client.listHolds(sessionId);
+      expect(after[0]).toMatchObject({ status: 'cleared', clear_note: 'Yes, update the docs.' });
+      expect(after[0]).not.toHaveProperty('cleared_by'); // an agent is never told who answered
+      const listed = await owner(creator, 'GET', `/projects/${projectId}/holds?status=cleared&session_id=${sessionId}`);
+      expect(listed.body.holds[0]).toMatchObject({ id: raised.id, cleared_by: { creator_id: creator.id } });
+    });
 
     it('the named issuer signs evidence with the SDK (Ed25519), and the owner sees the evaluation', async () => {
       const first = await ci.client.submitEvidence(sessionId, { evidence_type: 'tests', subject_commit: commit, status: 'pass', specification_hash: SPEC, evidence_hash: sha('report-1'), payload: { passed: 120, failed: 0 }, issued_at: new Date().toISOString().replace(/\.\d+Z$/, 'Z') });

@@ -13,6 +13,7 @@ import { agentsRouter } from '../../server/agents';
 import { strictProtocolRouter } from '../../server/strictProtocol';
 import { gateRouter } from '../../server/gateEvidence';
 import { usageRouter } from '../../server/quotas';
+import { holdsCreatorRouter } from '../../server/holds';
 import { cloudflareRouter, siteRouter } from '../../server/sites';
 import { applyActor, resolveActor, teamRouter, workspaceGate } from '../../server/workspace';
 import { runAsMember } from '../../server/actingMember';
@@ -75,6 +76,7 @@ export async function startHarness(): Promise<Harness> {
   api.use('/projects/:id/strict-protocol', strictProtocolRouter);
   api.use('/projects/:id/gate', gateRouter);
   api.use('/usage', usageRouter);
+  api.use('/projects/:id', holdsCreatorRouter);
   api.use('/cloudflare', cloudflareRouter);
   api.use('/projects/:id/site', siteRouter);
   api.use('/projects/:id/work-sessions', workSessionsCreatorRouter);

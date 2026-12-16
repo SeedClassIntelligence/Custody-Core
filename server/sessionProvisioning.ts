@@ -10,6 +10,7 @@ import { gatewayBase } from './doors';
 import { refreshRealMirror, sessionViewPath } from './gateway/realMirror';
 import { UpstreamError } from './gateway/mirror';
 import { PathRules } from './pathRules';
+import { overlayFiles } from './protocolOverlay';
 import { ViewBuildError, buildView, verifyBaseCommit, viewLimits, type ViewResult } from './viewBuilder';
 import { MAX_CREDENTIALS_PER_SESSION, discardSessionFiles, newSessionToken, revokeSessionCredentials } from './sessionCredentials';
 
@@ -148,7 +149,7 @@ export async function provisionSession(pool: pg.Pool, principal: AuthenticatedPr
     const rules = new PathRules({ allowedRead: s.allowed_read_paths, allowedWrite: s.allowed_write_paths, prohibited: withProtocolPaths(s.prohibited_paths, s.strict_protocol) });
     const base = await verifyBaseCommit(mirror.dir, s.base_commit, defaultRef);
     if (!base.ok) throw new ProvisionError(422, `The base commit cannot be used: ${base.detail}.`, `base_${base.reason}`);
-    view = await buildView({ mirrorDir: mirror.dir, baseCommit: s.base_commit, rules, outDir: sessionViewPath(s.id), limits: viewLimits() });
+    view = await buildView({ mirrorDir: mirror.dir, baseCommit: s.base_commit, rules, outDir: sessionViewPath(s.id), limits: viewLimits(), ...(s.strict_protocol ? { overlay: overlayFiles() } : {}) });
   } catch (err: any) {
     discardSessionFiles(s.id);
     await failProvisioning(pool, principal, s, err);
