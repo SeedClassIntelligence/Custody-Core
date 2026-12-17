@@ -255,3 +255,26 @@ export async function fetchHolds(projectId: string, opts: { sessionId?: string; 
   return (await jsonOrThrow(await authFetch(`/api/v1/projects/${projectId}/holds${q.size ? `?${q}` : ''}`), 'Loading holds')).holds ?? [];
 }
 export const clearHold = (projectId: string, sid: string, holdId: string, note: string) => post(wsUrl(projectId, sid, `/holds/${holdId}/clear`), 'Answering the hold', { note: note.trim() });
+
+export interface ObservationGrant {
+  id: string;
+  principal_id: string;
+  name?: string;
+  work_session_id: string;
+  include_evidence: boolean;
+  source_path: string | null;
+  expires_at: string;
+  revoked_at: string | null;
+}
+export interface ObservationList {
+  grants: ObservationGrant[];
+  observers: { id: string; name: string }[];
+}
+const grantsPath = '/api/v1/session-observation-grants';
+export async function fetchObservations(sessionId: string): Promise<ObservationList> {
+  return jsonOrThrow(await authFetch(grantsPath + '?work_session_id=' + encodeURIComponent(sessionId)), 'Loading observers');
+}
+export const grantObservation = (input: {
+  work_session_id: string; principal_id: string; expires_at: string; include_evidence: boolean; source_path?: string;
+}) => post(grantsPath, 'Granting observation', input);
+export const revokeObservation = (id: string) => post(grantsPath + '/' + id + '/revoke', 'Revoking observation');

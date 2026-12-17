@@ -12,6 +12,7 @@ const KINDS = [
 ];
 const ACCESS = [
   { id: 'propose', label: 'Work on my code', help: 'It can ask to work on the project, and make changes on its own separate branch. Every piece of work waits for your approval first, and nothing reaches the main version without it.' },
+  { id: 'observer', label: 'Observe a session', help: 'Read only the sessions you grant in Work sessions. No work requests, pushes or approvals.' },
   { id: 'look_only', label: 'Look only', help: 'It can ask to read the project, but cannot make any changes.' }
 ] as const;
 
@@ -50,9 +51,9 @@ function download(name: string, text: string) {
 }
 
 /** The steps: choose, then hand over. The private key exists only in this component's memory until it is closed. */
-const Wizard: React.FC<{ project: Project; existing: Agent[]; onClose: (connected: boolean) => void }> = ({ project, existing, onClose }) => {
+const Wizard: React.FC<{ project: Project; owner?: boolean; existing: Agent[]; onClose: (connected: boolean) => void }> = ({ project, owner, existing, onClose }) => {
   const [kind, setKind] = useState('claude-code');
-  const [access, setAccess] = useState<'propose' | 'look_only'>('propose');
+  const [access, setAccess] = useState<'propose' | 'look_only' | 'observer'>('propose');
   const label = KINDS.find((k) => k.id === kind)!.label;
   const taken = new Set(existing.map((a) => a.name));
   const unique = (base: string) => {
@@ -84,7 +85,7 @@ const Wizard: React.FC<{ project: Project; existing: Agent[]; onClose: (connecte
         agent: out.agent,
         fileName,
         file: agentFile({ origin: window.location.origin, projectId: project.id, projectName: project.name, principalId: out.agent.id, keyId: out.key_id, privateJwk: key.privateJwk }),
-        brief: agentBrief({ origin: window.location.origin, projectName: project.name, fileName, canPush: access === 'propose' })
+        brief: access === 'observer' ? 'Use ' + fileName + ' only with ' + window.location.origin + '. Keep the private key local. Wait for the owner to provide the exact session ID. Follow the session-evidence-observation contract in /api/v2/openapi.json. Read only authorized evidence and report findings to the owner.' : agentBrief({ origin: window.location.origin, projectName: project.name, fileName, canPush: access === 'propose' })
       });
     } catch (err: any) {
       setError(err.message || 'The agent could not be connected.');
@@ -139,7 +140,7 @@ const Wizard: React.FC<{ project: Project; existing: Agent[]; onClose: (connecte
               </fieldset>
               <fieldset className="space-y-1.5">
                 <legend className="text-xs text-zinc-400">What may it do?</legend>
-                {ACCESS.map((a) => (
+                {ACCESS.filter(a => a.id !== 'observer' || owner).map((a) => (
                   <label key={a.id} className={`flex items-start gap-2 border rounded-lg px-3 py-2 cursor-pointer ${access === a.id ? 'border-indigo-500 bg-indigo-950/30' : 'border-zinc-800 bg-zinc-950'}`}>
                     <input type="radio" name="access" checked={access === a.id} onChange={() => setAccess(a.id)} className="mt-1" />
                     <span>
@@ -274,7 +275,7 @@ const AgentRow: React.FC<{ agent: Agent; onChanged: () => void }> = ({ agent, on
         <div className="min-w-0">
           <div className="text-sm text-zinc-100 font-medium break-words">{agent.name}</div>
           <div className="text-xs text-zinc-500">
-            {agent.access === 'propose' ? 'Can work on the code (with your approval)' : agent.access === 'look_only' ? 'Can look only' : 'Custom access'} ·{' '}
+            {agent.access === 'observer' ? 'Read-only session observer' : agent.access === 'propose' ? 'Can work on the code (with your approval)' : agent.access === 'look_only' ? 'Can look only' : 'Custom access'} ·{' '}
             {agent.last_seen_at ? `last seen ${ago(agent.last_seen_at)}` : agent.status === 'revoked' ? 'never connected' : 'has not connected yet'}
           </div>
         </div>
@@ -319,7 +320,7 @@ const AgentRow: React.FC<{ agent: Agent; onChanged: () => void }> = ({ agent, on
   );
 };
 
-export const AgentsView: React.FC<{ project: Project }> = ({ project }) => {
+export const AgentsView: React.FC<{ project: Project; owner?: boolean }> = ({ project, owner }) => {
   const [agents, setAgents] = useState<Agent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [wizard, setWizard] = useState(false);
@@ -345,7 +346,7 @@ export const AgentsView: React.FC<{ project: Project }> = ({ project }) => {
       {agents && agents.length === 0 && <p className="text-xs text-zinc-500 bg-zinc-950 border border-zinc-800 rounded-xl p-6 text-center">No agents are connected to this project.</p>}
       <ul className="space-y-2">{agents?.map((a) => <AgentRow key={a.id} agent={a} onChanged={load} />)}</ul>
       {wizard && (
-        <Wizard
+        <Wizard owner={owner}
           project={project}
           existing={agents ?? []}
           onClose={() => {

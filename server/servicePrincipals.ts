@@ -15,6 +15,7 @@ import type pg from 'pg';
 export const EXECUTION_SCOPES = [
   'work-sessions:request',
   'work-sessions:read',
+  'work-sessions:observe',
   'work-sessions:close-own',
   'evidence:submit',
   'repositories:push-session',
@@ -44,6 +45,9 @@ export const WORK_PRODUCING_SCOPES = ['work-sessions:request', 'evidence:submit'
 export function scopeSetProblem(scopes: readonly string[]): string | null {
   const unknown = scopes.filter((x) => !ALL_SCOPES.includes(x));
   if (unknown.length) return `Unknown scope(s): ${unknown.join(', ')}.`;
+  if (scopes.includes('work-sessions:observe') && scopes.some(x => x !== 'work-sessions:read' && x !== 'work-sessions:observe')) {
+    return 'Use a dedicated observer with only work-sessions:read and work-sessions:observe.';
+  }
   const high = scopes.filter((x) => (HIGH_CONSEQUENCE_SCOPES as readonly string[]).includes(x));
   const producing = scopes.filter((x) => (WORK_PRODUCING_SCOPES as readonly string[]).includes(x));
   if (high.length && producing.length) {

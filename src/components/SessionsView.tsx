@@ -1,3 +1,4 @@
+import { ObservationPanel } from './ObservationPanel';
 import type { CustodyEvent } from '../types/custody';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { GitPullRequest, AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
@@ -470,7 +471,7 @@ function denialText(event: CustodyEvent) {
   return [operation || event.action, reason].filter(Boolean).join(' · ').replaceAll('_', ' ');
 }
 
-const SessionRow: React.FC<{ projectId: string; session: WorkSession; held?: number; denials: CustodyEvent[]; onChanged: () => void }> = ({ projectId, session, held = 0, denials, onChanged }) => {
+const SessionRow: React.FC<{ projectId: string; session: WorkSession; held?: number; owner?: boolean; reads: CustodyEvent[]; denials: CustodyEvent[]; onChanged: () => void }> = ({ projectId, session, held = 0, owner, reads, denials, onChanged }) => {
   const [open, setOpen] = useState(session.status === 'requested' || !!session.pending_promotions);
   const [reason, setReason] = useState('');
   const { busy, error, run } = useAction();
@@ -515,12 +516,13 @@ const SessionRow: React.FC<{ projectId: string; session: WorkSession; held?: num
           </ol>
         </section>
       )}
+      {open && owner && <ObservationPanel session={session} reads={reads} onChanged={onChanged} />}
       {open && <SessionDetail projectId={projectId} session={session} onChanged={onChanged} />}
     </div>
   );
 };
 
-export const SessionsView: React.FC<{ projectId: string; revision?: number; events?: CustodyEvent[]; live?: boolean; onCountChange?: (waiting: number) => void }> = ({ projectId, revision, events = [], live, onCountChange }) => {
+export const SessionsView: React.FC<{ projectId: string; owner?: boolean; revision?: number; events?: CustodyEvent[]; live?: boolean; onCountChange?: (waiting: number) => void }> = ({ projectId, owner, revision, events = [], live, onCountChange }) => {
   const denials = new Map<string, CustodyEvent[]>();
   for (const event of events) {
     if (event.project_id !== projectId || !['git.push_rejected', 'api.denied', 'git.access_denied'].includes(event.action)) continue;
@@ -568,7 +570,7 @@ export const SessionsView: React.FC<{ projectId: string; revision?: number; even
       {error && <div className="text-xs text-rose-300 bg-rose-950/40 border border-rose-900 rounded p-3" role="alert">{error}</div>}
       {sessions === null && !error && <p className="text-xs text-zinc-500">Loading...</p>}
       {sessions && sessions.length === 0 && <p className="text-xs text-zinc-500 bg-zinc-950 border border-zinc-800 rounded-xl p-6 text-center">No automated sessions have been requested for this project.</p>}
-      {sessions?.map((s) => <SessionRow key={s.id} projectId={projectId} session={s} denials={denials.get(s.id) ?? []} held={held[s.id] ?? 0} onChanged={load} />)}
+      {sessions?.map((s) => <SessionRow key={s.id} owner={owner} reads={events.filter(e => e.project_id === projectId && e.subject_id === s.id && e.action === 'session_observation.read')} projectId={projectId} session={s} denials={denials.get(s.id) ?? []} held={held[s.id] ?? 0} onChanged={load} />)}
     </div>
   );
 };

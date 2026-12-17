@@ -1,3 +1,4 @@
+import { observationGrantsRouter, observationSourceRouter } from './server/sessionObservation';
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -162,6 +163,7 @@ const apiRouter = express.Router();
   apiRouter.use('/projects/:id/work-sessions', attestationCreatorRouter);
   apiRouter.use('/attestation-authorities', authoritiesRouter);
   apiRouter.use('/attestation-submission-grants', submissionGrantsRouter);
+  apiRouter.use('/session-observation-grants', observationGrantsRouter);
   apiRouter.use('/projects/:id/work-sessions', promotionCreatorRouter);
   apiRouter.use('/projects/:id/promotions', promotionDecisionRouter);
   apiRouter.use('/webhook-endpoints', webhookEndpointsRouter);
@@ -371,6 +373,7 @@ app.use('/api/v1', apiRouter);
 // Machine callers (service principals) log in with a signed client assertion, not a person's login.
 v2Router.use('/work-sessions', workSessionsV2Router);
 v2Router.use('/work-sessions', sessionProvisioningRouter);
+v2Router.use('/work-sessions', observationSourceRouter);
 v2Router.use('/work-sessions', evidenceV2Router);
 v2Router.use('/work-sessions', holdsV2Router);
 v2Router.use('/work-sessions', attributionV2Router);

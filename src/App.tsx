@@ -430,7 +430,7 @@ function Workspace({ auth }: { auth: AuthInfo }) {
 
         {currentTab === 'agents' &&
           (activeProject ? (
-            <AgentsView key={activeProject.id} project={activeProject} />
+            <AgentsView owner={myAccess.role === 'owner'} key={activeProject.id} project={activeProject} />
           ) : (
             <div className="p-12 text-center text-zinc-400 bg-zinc-950 border border-zinc-800 rounded-2xl space-y-3">
               <h3 className="font-semibold text-zinc-200 text-sm">No Project Claimed Yet</h3>
@@ -450,7 +450,7 @@ function Workspace({ auth }: { auth: AuthInfo }) {
 
         {currentTab === 'sessions' &&
           (activeProject ? (
-            <SessionsView key={activeProject.id} projectId={activeProject.id} onCountChange={setWaitingSessions} revision={sessionRevision} events={events} live={live && !eventsError} />
+            <SessionsView owner={myAccess.role === 'owner'} key={activeProject.id} projectId={activeProject.id} onCountChange={setWaitingSessions} revision={sessionRevision} events={events} live={live && !eventsError} />
           ) : (
             <div className="p-12 text-center text-zinc-400 bg-zinc-950 border border-zinc-800 rounded-2xl space-y-3">
               <h3 className="font-semibold text-zinc-200 text-sm">No Project Claimed Yet</h3>
