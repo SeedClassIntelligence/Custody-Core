@@ -83,7 +83,7 @@ describe('Front door', () => {
       const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
       for (const h of hrefs.filter((x) => x.startsWith('#'))) expect(html, h).toContain(`id="${h.slice(1)}"`);
       const internal = [...new Set(hrefs.filter((x) => x.startsWith('/') || x.startsWith(base)).map((x) => x.replace(base, '')))];
-      expect(internal.sort()).toEqual(['/', '/app/', '/llms.txt']);
+      expect(internal.sort()).toEqual(['/', '/app/', '/favicon.svg', '/llms.txt']);
       expect(hrefs.filter((x) => /^https?:\/\//.test(x) && !x.startsWith(base))).toEqual([]); // no third-party links or trackers
     });
 
@@ -147,6 +147,18 @@ describe('Front door', () => {
     });
   });
 
+  describe('the tab icon', () => {
+    it('is served, linked from the page, and /favicon.ico points to it instead of a 404', async () => {
+      const r = await get('/favicon.svg');
+      expect([r.status, r.headers.get('content-type')]).toEqual([200, 'image/svg+xml']);
+      expect(await r.text()).toMatch(/^<svg /);
+      const ico = await get('/favicon.ico');
+      expect([ico.status, ico.headers.get('location')]).toEqual([301, '/favicon.svg']);
+      expect(await (await get('/')).text()).toContain('<link rel="icon" href="/favicon.svg" type="image/svg+xml">');
+      expect(fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8')).toContain('href="/favicon.svg"'); // the app uses the same one
+    });
+  });
+
   describe('the address the page uses', () => {
     const req = (host: string) => ({ protocol: 'https', get: () => host }) as any;
     it('never writes a hostile Host header into the page', () => {
@@ -181,6 +193,6 @@ describe('Front door', () => {
   });
 
   it('ships with the server image: the files live under server/', () => {
-    for (const f of ['index.html', 'og.png']) expect(fs.existsSync(path.join(__dirname, '..', 'server', 'landing', f)), f).toBe(true);
+    for (const f of ['index.html', 'og.png', 'favicon.svg']) expect(fs.existsSync(path.join(__dirname, '..', 'server', 'landing', f)), f).toBe(true);
   });
 });
