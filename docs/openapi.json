@@ -2983,6 +2983,11 @@
       "WorkSession": {
         "type": "object",
         "properties": {
+          "pending_promotions": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Promotion requests awaiting a decision in the owner dashboard."
+          },
           "id": {
             "$ref": "#/components/schemas/Uuid"
           },

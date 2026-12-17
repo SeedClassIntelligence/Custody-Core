@@ -28,6 +28,7 @@ export interface EvidenceRequirement {
 }
 
 export interface WorkSession {
+  pending_promotions?: number;
   id: string;
   project_id: string;
   repository_id?: string;
@@ -46,6 +47,11 @@ export interface WorkSession {
   expires_at?: string | null;
   closed_at?: string | null;
   closed_reason?: string | null;
+}
+
+export function waitingApprovals(sessions: WorkSession[]) {
+  return sessions.reduce((n, s) => s.session_type === 'human_door' ? n :
+    n + Number(s.status === 'requested') + (s.pending_promotions ?? 0), 0);
 }
 
 export interface EvidenceEvaluation {

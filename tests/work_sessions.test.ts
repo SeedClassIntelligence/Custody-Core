@@ -221,7 +221,7 @@ describe('Work sessions', () => {
       expect(s.allowed_write_paths).toEqual([]);
     });
 
-    it('refuses what is not a valid request, naming the problem, and writes nothing', async () => {
+    it('refuses what is not a valid request, naming the problem and auditing only the denial', async () => {
       const n = await sessionCount();
       const ev = (await events()).length;
       const bad: Array<[string, unknown, RegExp]> = [
@@ -269,10 +269,15 @@ describe('Work sessions', () => {
         expect(r.body.error, label).toMatch(why);
       }
       expect(await sessionCount()).toBe(n);
-      expect((await events()).length).toBe(ev);
+      const denied = (await events()).slice(ev);
+      expect(denied).toHaveLength(bad.filter(([, b]) => (b as any).project_id === projectId).length);
+      for (const event of denied) {
+        expect(event.action).toBe('api.denied');
+        expect(event.payload).toEqual({ status: 400, reason: 'invalid_request', method: 'POST', operation: 'work-sessions/' });
+      }
     });
 
-    it('401 without a valid credential; 403 without the scope; nothing is written either way', async () => {
+    it('401 without a valid credential and 403 without the scope create no session', async () => {
       const n = await sessionCount();
       expect((await v2(null, 'POST', '/work-sessions', baseRequest())).status).toBe(401);
       const noScope = await caller('read-only', ['work-sessions:read']);
@@ -282,9 +287,10 @@ describe('Work sessions', () => {
       expect(await sessionCount()).toBe(n);
     });
 
-    it('the sponsor must be the project\'s owner (403); a project or repository that is not reachable is 404; nothing is written', async () => {
+    it('the sponsor must be the project\'s owner (403); a project or repository that is not reachable is 404 and the other project stays untouched', async () => {
       const n = await sessionCount();
       const ev = (await events()).length;
+      const foreign = await events(otherProjectId);
       expect((await v2(requester, 'POST', '/work-sessions', baseRequest({ sponsor: { type: 'creator', id: other.id } }))).status).toBe(403);
       expect((await v2(requester, 'POST', '/work-sessions', baseRequest({ project_id: otherProjectId, repository_id: otherRepoId }))).status).toBe(404);
       expect((await v2(requester, 'POST', '/work-sessions', baseRequest({ project_id: crypto.randomUUID() }))).status).toBe(404);
@@ -293,7 +299,25 @@ describe('Work sessions', () => {
       expect((await v2(requester, 'POST', '/work-sessions', baseRequest({ repository_id: otherRepoId }))).status).toBe(404);
       expect((await v2(requester, 'POST', '/work-sessions', baseRequest({ repository_id: crypto.randomUUID() }))).status).toBe(404);
       expect(await sessionCount()).toBe(n);
-      expect((await events()).length).toBe(ev);
+      expect(await events(otherProjectId)).toEqual(foreign);
+      expect((await events()).slice(ev).map((e) => [e.action, e.payload.status])).toEqual([
+        ['api.denied', 403], ['api.denied', 404], ['api.denied', 404], ['api.denied', 404]
+      ]);
+    });
+
+    it('records early refusals once per attempt with only the operation, actor and reason', async () => {
+      const actor = await caller('restricted', ['work-sessions:request', 'repositories:push-session']);
+      const id = await request(actor);
+      const before = (await events()).length;
+      const path = '/work-sessions/' + id;
+      expect((await v2(actor, 'POST', path + '/credential')).status).toBe(409);
+      expect((await v2(actor, 'POST', path + '/promote', { note: 'omit-this' })).status).toBe(403);
+      expect((await v2(actor, 'POST', path + '/evidence', { note: 'omit-this' })).status).toBe(403);
+      const denied = (await events()).slice(before);
+      expect(denied.map((e) => e.payload.reason)).toEqual(['not_approved', 'missing_scope', 'missing_scope']);
+      expect(denied.map((e) => e.payload.required_scope)).toEqual([undefined, 'repositories:promote', 'evidence:submit']);
+      for (const event of denied) expect(event).toMatchObject({ action: 'api.denied', actor_id: 'principal:' + actor.id, subject_id: id });
+      expect(JSON.stringify(denied)).not.toContain('omit-this');
     });
 
     it('a principal limited to some projects cannot request in the others', async () => {
