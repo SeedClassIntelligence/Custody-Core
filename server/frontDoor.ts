@@ -77,6 +77,7 @@ export function frontDoor(): express.Router {
   const router = express.Router();
   const template = read('index.html');
   const og = fs.existsSync(path.join(DIR, 'og.png')) ? fs.readFileSync(path.join(DIR, 'og.png')) : null;
+  const favicon = fs.readFileSync(path.join(DIR, 'favicon.svg'));
   const lastmod = fs.statSync(path.join(DIR, 'index.html')).mtime.toISOString().slice(0, 10);
 
   router.get('/', (req, res, next) => {
@@ -91,6 +92,9 @@ export function frontDoor(): express.Router {
   router.get('/robots.txt', (req, res) => res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send(robotsTxt(siteBase(req))));
   router.get('/sitemap.xml', (req, res) => res.type('application/xml').set('Cache-Control', 'public, max-age=3600').send(sitemapXml(siteBase(req), lastmod)));
   router.get('/llms.txt', (req, res) => res.type('text/plain; charset=utf-8').set('Cache-Control', 'public, max-age=3600').send(llmsTxt(siteBase(req))));
+  router.get('/favicon.svg', (_req, res) => res.type('image/svg+xml').set('Cache-Control', 'public, max-age=86400').send(favicon));
+  // Browsers ask for /favicon.ico on their own; point them at the real one instead of answering 404.
+  router.get('/favicon.ico', (_req, res) => res.redirect(301, '/favicon.svg'));
   router.get('/og.png', (_req, res) => (og ? res.type('image/png').set('Cache-Control', 'public, max-age=86400').send(og) : res.status(404).end()));
   return router;
 }
