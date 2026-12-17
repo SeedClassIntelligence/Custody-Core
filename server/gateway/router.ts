@@ -72,7 +72,7 @@ interface DoorAccess {
 
 type Lookup = { ok: true; access: DoorAccess } | { ok: false; status: number; message: string };
 
-async function lookup(token: string, doorId: string, fullName: string): Promise<Lookup> {
+async function lookup(res: express.Response, token: string, doorId: string, fullName: string): Promise<Lookup> {
   const db = getDbPool();
   if (!db) return { ok: false, status: 503, message: 'The gateway database is not connected.' };
   const r = await db.query(
@@ -87,6 +87,7 @@ async function lookup(token: string, doorId: string, fullName: string): Promise<
   );
   if (r.rowCount === 0) return { ok: false, status: 401, message: 'This credential is not valid (wrong, or revoked when the door closed).' };
   const row = r.rows[0];
+  res.locals.gitActor = { projectId: row.project_id, actor: 'door:' + row.door_id, type: 'door', id: row.door_id };
   if (row.door_id !== doorId) return { ok: false, status: 403, message: 'This credential is for a different door.' };
   if (row.status !== 'open') return { ok: false, status: 403, message: 'This door is not open.' };
   if (row.expires_at && new Date(row.expires_at) <= new Date(row.now)) {
@@ -230,7 +231,8 @@ gatewayRouter.use(async (req, res) => {
 
   let result: Lookup;
   try {
-    result = await lookup(token, doorId, `${owner}/${repo}`);
+    res.locals.gitOperation = service === 'git-receive-pack' ? 'git.push' : 'git.fetch';
+    result = await lookup(res, token, doorId, `${owner}/${repo}`);
   } catch (err: any) {
     console.error('[gateway] lookup failed:', err?.message ?? err);
     return deny(res, 500, 'The gateway could not check this request.');
@@ -294,7 +296,10 @@ gatewayRouter.use(async (req, res) => {
     } catch {
       outcome = null; // the push ended before the hook ran (nothing was sent, or git refused it earlier)
     }
-    if (!outcome) return;
+    if (!outcome) {
+      await record(a, 'git.push_unconfirmed', { reason: 'missing_hook_result' });
+      return;
+    }
     const refs = (outcome.updates ?? []).map((u: any) => ({ ref: u.ref, old: u.old, new: u.new }));
     if (outcome.accepted) {
       await record(a, 'git.push', { updates: refs, scanner: outcome.scanner });

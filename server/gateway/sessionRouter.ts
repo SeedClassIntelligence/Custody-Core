@@ -115,7 +115,7 @@ export function authorFor(s: { id: string; executor_type: string; executor_provi
   return { name, email: `session-${s.id}@sessions.custody.invalid` };
 }
 
-async function lookup(token: string, sessionId: string, fullName: string): Promise<Lookup> {
+async function lookup(res: express.Response, token: string, sessionId: string, fullName: string): Promise<Lookup> {
   const db = getDbPool();
   if (!db) return { ok: false, status: 503, message: 'The gateway database is not connected.' };
   const r = await db.query(
@@ -134,6 +134,7 @@ async function lookup(token: string, sessionId: string, fullName: string): Promi
   );
   if (r.rowCount === 0) return { ok: false, status: 401, message: 'This credential is not valid (wrong, or revoked when the session ended).' };
   const row = r.rows[0];
+  res.locals.gitActor = { projectId: row.project_id, actor: 'session:' + row.session_id, type: 'work_session', id: row.session_id };
   if (row.session_id !== sessionId) return { ok: false, status: 403, message: 'This credential is for a different session.' };
   if (row.status !== 'active') return { ok: false, status: 403, message: 'This session is not active.' };
   if (new Date(row.expires_at) <= new Date(row.now)) return { ok: false, status: 403, message: 'This session has expired.' };
@@ -264,7 +265,8 @@ sessionGatewayRouter.use(async (req, res) => {
 
   let result: Lookup;
   try {
-    result = await lookup(token, sessionId, `${owner}/${repo}`);
+    res.locals.gitOperation = service === 'git-receive-pack' ? 'git.push' : 'git.fetch';
+    result = await lookup(res, token, sessionId, `${owner}/${repo}`);
   } catch (err: any) {
     console.error('[session-gateway] lookup failed:', err?.message ?? err);
     return deny(res, 500, 'The gateway could not check this request.');
@@ -339,7 +341,10 @@ sessionGatewayRouter.use(async (req, res) => {
     } catch {
       outcome = null; // the push ended before the hook ran
     }
-    if (!outcome) return;
+    if (!outcome) {
+      await record(a, 'git.push_unconfirmed', { reason: 'missing_hook_result' });
+      return;
+    }
     const refs = (outcome.updates ?? []).map((u: any) => ({ ref: u.ref, old: u.old, new: u.new, ...(u.realNew ? { real_new: u.realNew } : {}) }));
     if (outcome.accepted) {
       const commits = (Array.isArray(outcome.commits) ? outcome.commits : []).filter(

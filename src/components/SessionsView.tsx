@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import type { CustodyEvent } from '../types/custody';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { GitPullRequest, AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
 import {
   WorkSession, EvidenceReport, Contribution, Attestation, Promotion, Authority,
-  fetchWorkSessions, approveWorkSession, rejectWorkSession, fetchEvidence, fetchAttribution, fetchAttestations, deliverAttestation, attestationStatementToSign,
+  waitingApprovals, fetchWorkSessions, approveWorkSession, rejectWorkSession, fetchEvidence, fetchAttribution, fetchAttestations, deliverAttestation, attestationStatementToSign,
   fetchSessionPromotions, requestPromotion, approvePromotion, rejectPromotion, fetchAuthorities, Hold, clearHold, fetchHolds } from '../utils/integrationApi';
 
 const STATUS_STYLE: Record<string, string> = {
@@ -346,8 +347,10 @@ const HoldsPanel: React.FC<{ projectId: string; session: WorkSession; onChanged:
   const [notes, setNotes] = useState<Record<string, string>>({});
   const { busy, error, run } = useAction();
   const load = useCallback(() => {
-    fetchHolds(projectId, { sessionId: session.id }).then(setHolds).catch(() => setHolds([]));
-  }, [projectId, session.id]);
+    let cancelled = false;
+    fetchHolds(projectId, { sessionId: session.id }).then((hs) => !cancelled && setHolds(hs)).catch(() => !cancelled && setHolds([]));
+    return () => { cancelled = true; };
+  }, [projectId, session]);
   useEffect(load, [load]);
   if (!holds || holds.length === 0) return null;
   const open = holds.filter((h) => h.status === 'open');
@@ -375,7 +378,6 @@ const HoldsPanel: React.FC<{ projectId: string; session: WorkSession; onChanged:
                 className="bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white font-semibold px-3 py-1.5 rounded-lg"
                 onClick={async () => {
                   if (await run(() => clearHold(projectId, session.id, h.id, notes[h.id] ?? ''))) {
-                    load();
                     onChanged();
                   }
                 }}
@@ -401,21 +403,21 @@ const SessionDetail: React.FC<{ projectId: string; session: WorkSession; onChang
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
+    let cancelled = false;
     Promise.all([fetchEvidence(projectId, session.id), fetchAttribution(projectId, session.id), fetchAttestations(projectId, session.id), fetchSessionPromotions(projectId, session.id)])
       .then(([e, a, t, p]) => {
+        if (cancelled) return;
         setEvidence(e);
         setAttribution(a);
         setAttestations(t);
         setPromotions(p);
         setError(null);
       })
-      .catch((e) => setError(e.message));
-  }, [projectId, session.id]);
+      .catch((e) => !cancelled && setError(e.message));
+    return () => { cancelled = true; };
+  }, [projectId, session]);
   useEffect(load, [load]);
-  const reload = () => {
-    load();
-    onChanged();
-  };
+  const reload = onChanged;
 
   const access = session.access;
   return (
@@ -457,8 +459,19 @@ const PathList: React.FC<{ label: string; paths?: string[] }> = ({ label, paths 
     </div>
   ) : null;
 
-const SessionRow: React.FC<{ projectId: string; session: WorkSession; held?: number; onChanged: () => void }> = ({ projectId, session, held = 0, onChanged }) => {
-  const [open, setOpen] = useState(session.status === 'requested');
+function denialText(event: CustodyEvent) {
+  const { reason, operation, required_scope } = event.payload;
+  if (reason === 'path_not_allowed') return 'Push outside the allowed files';
+  if (reason === 'ref_not_allowed') return 'Push to a restricted branch';
+  if (reason === 'not_approved') return 'Git access before approval';
+  if (reason === 'evidence_not_ready') return 'Promotion without passing evidence';
+  if (required_scope === 'repositories:promote') return 'Promotion without permission';
+  if (required_scope === 'evidence:submit') return 'Test submission without permission';
+  return [operation || event.action, reason].filter(Boolean).join(' · ').replaceAll('_', ' ');
+}
+
+const SessionRow: React.FC<{ projectId: string; session: WorkSession; held?: number; denials: CustodyEvent[]; onChanged: () => void }> = ({ projectId, session, held = 0, denials, onChanged }) => {
+  const [open, setOpen] = useState(session.status === 'requested' || !!session.pending_promotions);
   const [reason, setReason] = useState('');
   const { busy, error, run } = useAction();
   const ex = session.executor;
@@ -474,6 +487,7 @@ const SessionRow: React.FC<{ projectId: string; session: WorkSession; held?: num
         </button>
         <div className="flex flex-col items-end gap-1">
           <StatusBadge status={session.status} />
+          {!!session.pending_promotions && <span className="text-xs text-amber-300">Promotion awaiting approval</span>}
           {held > 0 && <span className="text-[11px] text-amber-200 border border-amber-800 bg-amber-950/40 rounded-full px-2 py-0.5">{held} open question{held === 1 ? '' : 's'}</span>}
         </div>
       </div>
@@ -490,35 +504,61 @@ const SessionRow: React.FC<{ projectId: string; session: WorkSession; held?: num
         </div>
       )}
       {session.status === 'rejected' && session.closed_reason && <div className="text-xs text-zinc-400 mt-2">Reason: {session.closed_reason}</div>}
+      {open && denials.length > 0 && (
+        <section aria-label="Denied actions" className="mt-3 rounded-lg bg-amber-950/20 border border-amber-900/60 p-3 text-xs">
+          <h4 className="text-amber-200 font-semibold">Denied actions ({denials.length})</h4>
+          <ol className="mt-2 space-y-1 text-zinc-300" aria-live="polite">
+            {denials.map((e) => <li key={e.seq} className="flex flex-wrap justify-between gap-x-3">
+              <span>{denialText(e)}</span>
+              <span className="text-zinc-400">#{e.seq} · {e.payload.status || 'Git'} · {when(e.timestamp)}</span>
+            </li>)}
+          </ol>
+        </section>
+      )}
       {open && <SessionDetail projectId={projectId} session={session} onChanged={onChanged} />}
     </div>
   );
 };
 
-export const SessionsView: React.FC<{ projectId: string; onCountChange?: (waiting: number) => void }> = ({ projectId, onCountChange }) => {
+export const SessionsView: React.FC<{ projectId: string; revision?: number; events?: CustodyEvent[]; live?: boolean; onCountChange?: (waiting: number) => void }> = ({ projectId, revision, events = [], live, onCountChange }) => {
+  const denials = new Map<string, CustodyEvent[]>();
+  for (const event of events) {
+    if (event.project_id !== projectId || !['git.push_rejected', 'api.denied', 'git.access_denied'].includes(event.action)) continue;
+    const id = event.subject_type === 'work_session' ? event.subject_id : event.payload.work_session_id;
+    if (!id) continue;
+    if (!denials.has(id)) denials.set(id, []);
+    denials.get(id)!.push(event);
+  }
+  const request = useRef(0);
   const [sessions, setSessions] = useState<WorkSession[] | null>(null);
   const [held, setHeld] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => {
+    const current = ++request.current;
     fetchHolds(projectId, { status: 'open' })
-      .then((hs) => setHeld(hs.reduce<Record<string, number>>((m, h) => ((m[h.work_session_id] = (m[h.work_session_id] ?? 0) + 1), m), {})))
-      .catch(() => setHeld({})); // a nicety: the list works without it
+      .then((hs) => current === request.current && setHeld(hs.reduce<Record<string, number>>((m, h) => ((m[h.work_session_id] = (m[h.work_session_id] ?? 0) + 1), m), {})))
+      .catch(() => current === request.current && setHeld({})); // a nicety: the list works without it
     fetchWorkSessions(projectId)
       .then((s) => {
+        if (current !== request.current) return;
         const automated = s.filter((x) => x.session_type !== 'human_door');
         setSessions(automated);
-        onCountChange?.(automated.filter((x) => x.status === 'requested').length);
+        onCountChange?.(waitingApprovals(automated));
         setError(null);
       })
-      .catch((e) => setError(e.message));
+      .catch((e) => current === request.current && setError(e.message));
   }, [projectId, onCountChange]);
-  useEffect(load, [load]);
+  useEffect(() => {
+    load();
+    return () => { request.current++; };
+  }, [load, revision]);
 
   return (
     <div className="space-y-4">
       <div>
         <h2 className="text-lg font-semibold text-white flex items-center gap-2">
           <GitPullRequest className="w-5 h-5 text-indigo-400" /> Work sessions
+          {live !== undefined && <span className={live && !error ? "text-emerald-400 text-xs" : "text-amber-300 text-xs"} role="status">{live && !error ? "Live" : "Reconnecting…"}</span>}
         </h2>
         <p className="text-xs text-zinc-400 mt-1 max-w-2xl">
           Automated systems (AI assistants, build systems, other services) ask here for a limited view of a repository. Nothing starts until you approve it, and nothing reaches
@@ -528,7 +568,7 @@ export const SessionsView: React.FC<{ projectId: string; onCountChange?: (waitin
       {error && <div className="text-xs text-rose-300 bg-rose-950/40 border border-rose-900 rounded p-3" role="alert">{error}</div>}
       {sessions === null && !error && <p className="text-xs text-zinc-500">Loading...</p>}
       {sessions && sessions.length === 0 && <p className="text-xs text-zinc-500 bg-zinc-950 border border-zinc-800 rounded-xl p-6 text-center">No automated sessions have been requested for this project.</p>}
-      {sessions?.map((s) => <SessionRow key={s.id} projectId={projectId} session={s} held={held[s.id] ?? 0} onChanged={load} />)}
+      {sessions?.map((s) => <SessionRow key={s.id} projectId={projectId} session={s} denials={denials.get(s.id) ?? []} held={held[s.id] ?? 0} onChanged={load} />)}
     </div>
   );
 };

@@ -13,6 +13,8 @@ import {
   insertEvent
 } from './server/db';
 import { authenticate, creatorOf } from './server/auth';
+import { streamProjectUpdates } from './server/projectUpdates';
+import { auditDenials } from './server/denials';
 import { mfaRouter } from './server/mfa';
 import { gatewayRouter } from './server/gateway/router';
 import { sessionGatewayRouter } from './server/gateway/sessionRouter';
@@ -63,6 +65,7 @@ export const app = express();
 // Behind a proxy (Render) the visitor's address is the forwarded one; elsewhere a client must not be able to choose its own with a header.
 app.set('trust proxy', trustProxyHops());
 // A flood guard in front of everything, then the gateway's own limits (docs/RATE_LIMITS.md).
+app.use(['/api', '/git'], auditDenials);
 app.use(ipFlood);
 app.use('/git', gitPerAddress, gitPushesPerAddress, gitSignInFailures);
 // The git gateway streams git's own request bodies, so it comes before any body parsing.
@@ -122,8 +125,8 @@ const apiRouter = express.Router();
   apiRouter.use(authenticate);
   // Who in the workspace this is: people who are not part of it reach only their own developer pages, viewers can only look,
   // and what a member does is recorded under their own name (docs/WORKSPACE.md).
-  apiRouter.use(workspaceGate);
   apiRouter.use(runAsMember);
+  apiRouter.use(workspaceGate);
   apiRouter.use(apiPerPerson, heavyPerPerson);
   apiRouter.use('/team', teamRouter);
 
@@ -322,6 +325,19 @@ const apiRouter = express.Router();
       });
     } catch (err: any) {
       serverError(res, err, 'reading events');
+    }
+  });
+
+  apiRouter.get('/projects/:id/events/stream', async (req, res) => {
+    const db = getDbPool();
+    if (!db) return res.status(503).json({ error: 'Database not connected.' });
+    try {
+      if (!(await ownsProject(req.params.id, creatorOf(res).id))) {
+        return res.status(404).json({ error: 'Project not found.' });
+      }
+      if (!res.destroyed) streamProjectUpdates(db, req.params.id, res);
+    } catch (err) {
+      serverError(res, err, 'watching project events');
     }
   });
 

@@ -185,7 +185,10 @@ export function requireScope(scope: string): express.RequestHandler {
   // A typo in a route would otherwise make it unreachable for everyone, or worse, read as "no scope needed".
   if (!ALL_SCOPES.includes(scope)) throw new Error(`requireScope: "${scope}" is not a known scope.`);
   return (_req, res, next) => {
-    if (!principalOf(res).scopes.includes(scope)) return res.status(403).json({ error: `This credential does not have the ${scope} scope.` });
+    if (!principalOf(res).scopes.includes(scope)) {
+      res.locals.deniedScope = scope;
+      return res.status(403).json({ error: `This credential does not have the ${scope} scope.` });
+    }
     next();
   };
 }

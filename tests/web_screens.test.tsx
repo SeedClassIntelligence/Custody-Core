@@ -148,6 +148,25 @@ describe('Work sessions screen', () => {
     expect(await screen.findByText('This session is no longer waiting.')).toBeTruthy();
   });
 
+  it('refreshes an open session on a new revision and leaves the pending promotion for the owner', async () => {
+    const count = vi.fn();
+    const view = render(<SessionsView projectId={PROJECT} revision={1} live onCountChange={count} />);
+    await screen.findByText('Fix the login bug');
+    expect(screen.getByText('Live')).toBeTruthy();
+    sessions = [session({ status: 'active', pending_promotions: 1 })];
+    promotions = [{ id: PID, work_session_id: SID, commit: COMMIT, target_branch: 'main', status: 'pending', requested_at: '2026-01-01T00:00:00Z' }];
+    const denied = { project_id: PROJECT, subject_id: SID, subject_type: 'work_session', seq: 4, action: 'api.denied',
+      timestamp: '2026-01-01T00:00:00Z', payload: { status: 409, reason: 'not_approved' } };
+    view.rerender(<SessionsView projectId={PROJECT} revision={2} live onCountChange={count}
+      events={[denied, { ...denied, project_id: 'other' }] as any} />);
+    expect(await screen.findByText('Promotion awaiting approval')).toBeTruthy();
+    expect(await screen.findByText('Git access before approval')).toBeTruthy();
+    expect(screen.getByText('Denied actions (1)')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Approve' })).toBeTruthy();
+    expect(count).toHaveBeenLastCalledWith(1);
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
   it('asks for confirmation, with the consequence stated, before moving the default branch', async () => {
     const user = userEvent.setup();
     sessions = [session({ status: 'active' })];

@@ -649,8 +649,12 @@ workSessionsCreatorRouter.get('/', async (req, res) => {
   try {
     const projectId = await ownProjectOr404(pool, req, res);
     if (!projectId) return;
-    const rows = (await pool.query(`${SELECT_SESSION} WHERE s.project_id = $1 ORDER BY s.created_at DESC LIMIT 200`, [projectId])).rows;
-    res.json({ work_sessions: rows.map(sessionView) });
+    const rows = (await pool.query(
+      `SELECT sessions.*, (SELECT count(*)::int FROM promotion_request p
+        WHERE p.work_session_id = sessions.id AND p.status = 'pending') AS pending_promotions
+       FROM (${SELECT_SESSION} WHERE s.project_id = $1 ORDER BY s.created_at DESC LIMIT 200) sessions
+       ORDER BY sessions.created_at DESC`, [projectId])).rows;
+    res.json({ work_sessions: rows.map((r) => ({ ...sessionView(r), pending_promotions: r.pending_promotions })) });
   } catch (err) {
     fail(res, err, 'listing a project\'s sessions');
   }

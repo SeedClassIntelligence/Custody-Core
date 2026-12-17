@@ -139,7 +139,7 @@ describe('Evidence', () => {
       expect(v.evidence_requirements).toEqual([]);
     });
 
-    it('are refused when malformed, or when an issuer could not satisfy them; nothing is recorded', async () => {
+    it('are refused when malformed, or when an issuer could not satisfy them and leave only denial records', async () => {
       const before = (await events()).length;
       const sessions = (await db.query(`SELECT count(*)::int AS n FROM work_session`)).rows[0].n;
       const retired = await caller('retired', ['evidence:submit']);
@@ -165,7 +165,7 @@ describe('Evidence', () => {
         expect(r.status, `${why}: ${JSON.stringify(r.body)}`).toBe(status);
         expect(r.body.error, why).toMatch(message);
       }
-      expect((await events()).length).toBe(before);
+      expect((await events()).slice(before).map((e) => e.action)).toEqual(bad.map(() => 'api.denied'));
       expect((await db.query(`SELECT count(*)::int AS n FROM work_session`)).rows[0].n).toBe(sessions);
     });
 

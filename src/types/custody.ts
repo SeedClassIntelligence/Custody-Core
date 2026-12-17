@@ -142,6 +142,9 @@ export type EventAction =
   | 'door.opened'
   | 'git.fetch'
   | 'git.push'
+  | 'api.denied'
+  | 'git.access_denied'
+  | 'git.push_unconfirmed'
   | 'git.push_rejected'
   | 'door.work_accepted'
   | 'door.expired'
@@ -159,7 +162,7 @@ export interface CustodyEvent {
   actor_id: string;
   actor_name: string;
   action: EventAction;
-  subject_type: 'project' | 'repository' | 'door' | 'workspace' | 'mirror' | 'connection' | 'agreement';
+  subject_type: 'work_session' | 'project' | 'repository' | 'door' | 'workspace' | 'mirror' | 'connection' | 'agreement';
   subject_id: string;
   payload: Record<string, any>;
   prev_hash: string;

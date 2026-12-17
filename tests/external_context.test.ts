@@ -248,7 +248,7 @@ describe('External context', () => {
       expect((await call(requester, 'GET', '/work-sessions')).body.work_sessions.find((s: any) => s.id === id).external_context).toEqual(expected);
     });
 
-    it('a request that has no usable context is refused, with the reason, and nothing is written', async () => {
+    it('a request that has no usable context is refused, with the reason, and only the denial is recorded', async () => {
       const n = await count();
       const ev = (await events()).length;
       const bad: Array<[string, unknown, RegExp]> = [
@@ -286,7 +286,7 @@ describe('External context', () => {
         expect(r.body.error, label).toMatch(why);
       }
       expect(await count()).toBe(n);
-      expect((await events()).length).toBe(ev);
+      expect((await events()).slice(ev).map((e) => e.action)).toEqual([...bad, ...raws].map(() => 'api.denied'));
     });
 
     it('the other checks still come first: no credential is 401, no scope is 403, an unreachable project is 404', async () => {
@@ -403,7 +403,7 @@ describe('External context', () => {
     const awsKey = () => 'AKIA' + Array.from(crypto.randomBytes(16), (b) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[b % 32]).join('');
     const githubToken = () => 'ghp_' + Array.from(crypto.randomBytes(36), (b) => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[b % 62]).join('');
 
-    it('a key in the context is refused, the rules are named, the key is not echoed, and nothing is written', async () => {
+    it('a key in the context is refused, the rules are named, the key is not echoed, and only the denial is recorded', async () => {
       const n = await count();
       const ev = (await events()).length;
       for (const [label, secret] of [['private key', pem()], ['aws key', awsKey()], ['github token', githubToken()]] as const) {
@@ -414,9 +414,10 @@ describe('External context', () => {
         const fragment = secret.includes('\n') ? secret.split('\n')[1] : secret.slice(4, 16); // a piece of the secret itself
         expect(fragment.length, label).toBeGreaterThan(8);
         expect(JSON.stringify(r.body), label).not.toContain(fragment);
+        expect(JSON.stringify((await events()).slice(ev)), label).not.toContain(fragment);
       }
       expect(await count()).toBe(n);
-      expect((await events()).length).toBe(ev);
+      expect((await events()).slice(ev).map((e) => e.action)).toEqual(Array(3).fill('api.denied'));
     });
 
     it('the same check covers everything else the caller wrote, because all of it is recorded for good', async () => {

@@ -81,6 +81,7 @@ const evidenceRequirementView = obj(
 
 const workSession = obj(
   {
+    pending_promotions: { type: 'integer', minimum: 0, description: 'Promotion requests awaiting a decision in the owner dashboard.' },
     id: ref('Uuid'), project_id: ref('Uuid'), repository_id: nullable(ref('Uuid')), session_type: { type: 'string', enum: ['automated_work_session', 'human_door'] }, door_id: nullable(ref('Uuid')),
     status: ref('SessionStatus'),
     requested_by: nullable(obj({ principal_id: ref('Uuid'), name: nullable(str()) }, ['principal_id'])),

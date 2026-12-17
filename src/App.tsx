@@ -29,7 +29,8 @@ import { TeamView } from './components/TeamView';
 import { fetchMyRole } from './utils/teamApi';
 import { ShareModal } from './components/ShareModal';
 import { IntegrationsView } from './components/IntegrationsView';
-import { fetchWorkSessions } from './utils/integrationApi';
+import { useProjectUpdates } from './utils/useProjectUpdates';
+import { fetchWorkSessions, waitingApprovals } from './utils/integrationApi';
 import { AcceptanceSuiteView } from './components/AcceptanceSuiteView';
 
 // Modals
@@ -170,21 +171,19 @@ function Workspace({ auth }: { auth: AuthInfo }) {
   };
 
   const activeProjectId = state?.activeProjectId;
-  // How many automated sessions wait for approval, for the badge on the navigation. Checked now and every minute; failures leave the old number.
+  const { revision, live } = useProjectUpdates(activeProjectId);
+  // Read denials are themselves events. They must not cause the failed request to loop.
+  const events = state?.events ?? [];
+  const sessionRevision = events.reduce((last, e) =>
+    e.project_id === activeProjectId && e.action !== 'api.denied' && e.action !== 'git.access_denied' && e.action !== 'git.push_rejected' ? e.seq : last, 0);
   useEffect(() => {
-    if (!activeProjectId) return;
+    if (!activeProjectId || currentTab === 'sessions') return;
     let stop = false;
-    const check = () =>
-      fetchWorkSessions(activeProjectId)
-        .then((all) => !stop && setWaitingSessions(all.filter((x) => x.session_type !== 'human_door' && x.status === 'requested').length))
-        .catch(() => {});
-    void check();
-    const timer = setInterval(check, 60_000);
-    return () => {
-      stop = true;
-      clearInterval(timer);
-    };
-  }, [activeProjectId]);
+    fetchWorkSessions(activeProjectId)
+      .then((all) => !stop && setWaitingSessions(waitingApprovals(all)))
+      .catch(() => {});
+    return () => { stop = true; };
+  }, [activeProjectId, sessionRevision, currentTab]);
 
   useEffect(() => {
     if (!activeProjectId) return;
@@ -208,7 +207,7 @@ function Workspace({ auth }: { auth: AuthInfo }) {
     return () => {
       cancelled = true;
     };
-  }, [activeProjectId]);
+  }, [activeProjectId, revision]);
 
   if (!state) {
     return (
@@ -245,7 +244,7 @@ function Workspace({ auth }: { auth: AuthInfo }) {
   const reloadEvents = async () => {
     if (!activeProjectId) return;
     const events = await fetchProjectEvents(activeProjectId).catch(() => null);
-    if (events) setState((prev) => (prev ? { ...prev, events } : prev));
+    if (events) setState((prev) => prev?.activeProjectId === activeProjectId && events.length >= prev.events.length ? { ...prev, events } : prev);
   };
   const handleAddRepositories = async (names: string[]) => {
     if (!activeProjectId) return;
@@ -265,7 +264,7 @@ function Workspace({ auth }: { auth: AuthInfo }) {
     setDoors([]);
     setSelectedDoorId('');
     setWaitingSessions(0);
-    setState((prev) => (prev ? { ...prev, activeProjectId: projectId } : prev));
+    setState((prev) => (prev ? { ...prev, activeProjectId: projectId, events: [] } : prev));
   };
   const handleDoorOpened = (door: ServerDoor) => {
     setDoors((prev) => [door, ...prev.filter((d) => d.id !== door.id)]);
@@ -451,7 +450,7 @@ function Workspace({ auth }: { auth: AuthInfo }) {
 
         {currentTab === 'sessions' &&
           (activeProject ? (
-            <SessionsView key={activeProject.id} projectId={activeProject.id} onCountChange={setWaitingSessions} />
+            <SessionsView key={activeProject.id} projectId={activeProject.id} onCountChange={setWaitingSessions} revision={sessionRevision} events={events} live={live && !eventsError} />
           ) : (
             <div className="p-12 text-center text-zinc-400 bg-zinc-950 border border-zinc-800 rounded-2xl space-y-3">
               <h3 className="font-semibold text-zinc-200 text-sm">No Project Claimed Yet</h3>
