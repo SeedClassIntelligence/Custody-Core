@@ -243,6 +243,31 @@ describe('SDK and OpenAPI description, against the real application', () => {
       commit = commits[0].real_sha;
     }, 240_000);
 
+    it('reads the owner-selected file only while the observer has a live grant', async () => {
+      const observer = await principal('observer', ['work-sessions:read', 'work-sessions:observe']);
+      const read = () => observer.client.readObservedSource(sessionId, commit);
+      await expectError(read, 404);
+
+      const grants = '/session-observation-grants';
+      const issued = await owner(creator, 'POST', grants, {
+        principal_id: observer.id, work_session_id: sessionId, source_path: 'src/lib/b.ts',
+        expires_at: new Date(Date.now() + 600_000).toISOString()
+      });
+      expect(issued.status).toBe(201);
+      const id = issued.body.grant.id;
+      const listed = await owner(creator, 'GET', `${grants}?work_session_id=${sessionId}`);
+      expect(listed.status).toBe(200);
+      expect(listed.body.grants).toContainEqual(expect.objectContaining({ id, principal_id: observer.id, include_evidence: false }));
+      const text = 'export const b = 2;\n';
+      expect(await read()).toEqual({ commit, path: 'src/lib/b.ts', text, sha256: sha(text) });
+      await expectError(() => observer.client.getEvidence(sessionId, commit), 404);
+
+      const revoked = await owner(creator, 'POST', `${grants}/${id}/revoke`);
+      expect(revoked.status).toBe(200);
+      expect(revoked.body.grant.revoked_at).toBeTruthy();
+      await expectError(read, 404);
+    });
+
     it('the requester raises a hold with the SDK, reads it, and only the owner can answer it', async () => {
       const raised = await requester.client.raiseHold(sessionId, 'Should I also update the docs for this change?');
       expect(raised).toMatchObject({ source: 'agent', status: 'open', work_session_id: sessionId });

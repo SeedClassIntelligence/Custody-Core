@@ -1,3 +1,4 @@
+import { readObserved } from './sessionObservation';
 import express from 'express';
 import { withProtocolPaths } from './protocolPaths';
 import type pg from 'pg';
@@ -609,6 +610,12 @@ workSessionsV2Router.get('/:id', requireScope('work-sessions:read'), async (req,
   if (!pool) return;
   try {
     if (!UUID.test(req.params.id)) return res.status(404).json({ error: 'No such work session.' });
+    if (principalOf(res).scopes.includes('work-sessions:observe')) {
+      return await readObserved(res, req.params.id, 'session', async (c, g) => {
+        const row = (await c.query(SELECT_SESSION + ' WHERE s.id=$1', [g.work_session_id])).rows[0];
+        return row ? { work_session: sessionView(row) } : null;
+      });
+    }
     const vis = visibleTo(principalOf(res));
     const row = (await pool.query(`${SELECT_SESSION} WHERE s.id = $${vis.params.length + 1} AND ${vis.where}`, [...vis.params, req.params.id])).rows[0];
     if (!row) return res.status(404).json({ error: 'No such work session.' });

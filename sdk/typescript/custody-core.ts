@@ -285,6 +285,10 @@ export class CustodyCoreClient {
   async listSessionCommits(id: string) {
     return (await this.get<{ commits: Array<{ view_sha: string; real_sha: string; parent_view_sha: string; declared_author: string; created_at: string }> }>(`/work-sessions/${id}/commits`)).commits;
   }
+  /** A dedicated observer with a live source grant can read the owner-selected file at an accepted real commit. */
+  readObservedSource(id: string, commit: string) {
+    return this.get<{ commit: string; path: string; text: string; sha256: string }>(`/work-sessions/${id}/observed-source${q({ commit })}`);
+  }
   /**
    * Scope evidence:submit, as the issuer the request named. Signs the statement with this client's key (the same key as the sign-in) and sends it.
    * Sending the identical statement again changes nothing; pass the same `evidence_hash` and `issued_at`.

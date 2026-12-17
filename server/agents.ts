@@ -15,8 +15,12 @@ import { PrincipalError, addPrincipalKey, registerPrincipal, setPrincipalStatus 
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const MAX_AGENTS_PER_OWNER = 50;
-/** The choices. Both end up as ordinary scopes of a service principal; neither can approve, promote or manage anything. */
+/** The choices. These end up as ordinary scopes of a service principal; neither can approve, promote or manage anything. */
 export const AGENT_PRESETS = {
+  observer: {
+    label: 'Observe a session',
+    scopes: ['work-sessions:read', 'work-sessions:observe']
+  },
   propose: {
     label: 'Work on my code',
     scopes: ['work-sessions:request', 'work-sessions:read', 'work-sessions:close-own', 'repositories:push-session', 'holds:raise']
@@ -40,6 +44,7 @@ export class AgentError extends Error {
 
 // holds:raise is not part of what tells the two choices apart (agents connected before it existed do not have it).
 const presetOf = (all: string[]): Preset | 'custom' => {
+  if (all.includes('work-sessions:observe') && all.includes('work-sessions:read')) return 'observer';
   const scopes = all.filter((x) => x !== 'holds:raise');
   const base = (p: Preset) => AGENT_PRESETS[p].scopes.filter((x) => x !== 'holds:raise');
   return scopes.includes('repositories:push-session') ? 'propose' : base('look_only').every((x) => scopes.includes(x)) && scopes.length === base('look_only').length ? 'look_only' : 'custom';
@@ -96,7 +101,7 @@ export async function connectAgent(pool: pg.Pool, creatorId: string, body: unkno
   const kind = typeof b.kind === 'string' ? b.kind.trim().toLowerCase() : '';
   if (!/^[a-z][a-z0-9_-]{0,49}$/.test(kind)) throw new AgentError(400, 'kind must be lowercase letters, digits, "-" or "_" (for example "claude-code").', 'invalid');
   if (typeof b.project_id !== 'string' || !UUID.test(b.project_id)) throw new AgentError(400, 'project_id must be a project id.', 'invalid');
-  if (typeof b.access !== 'string' || !(b.access in AGENT_PRESETS)) throw new AgentError(400, `access must be one of: ${Object.keys(AGENT_PRESETS).join(', ')}.`, 'invalid');
+  if (typeof b.access !== 'string' || !Object.hasOwn(AGENT_PRESETS, b.access)) throw new AgentError(400, `access must be one of: ${Object.keys(AGENT_PRESETS).join(', ')}.`, 'invalid');
   const projectId = b.project_id.toLowerCase();
   if (!(await pool.query('SELECT 1 FROM project WHERE id = $1 AND creator_id = $2', [projectId, creatorId])).rowCount) throw new AgentError(404, 'No such project.', 'not_found');
   if (((await pool.query(`SELECT count(*)::int AS n FROM service_principal WHERE creator_id = $1 AND status <> 'revoked'`, [creatorId])).rows[0].n as number) >= MAX_AGENTS_PER_OWNER) {
@@ -162,6 +167,9 @@ agentsRouter.post('/', async (req, res) => {
   const pool = db(res);
   if (!pool) return;
   try {
+    if (req.body?.access === 'observer' && creatorOf(res).role !== 'owner') {
+      return res.status(403).json({ error: 'Only the workspace owner may connect an observer.' });
+    }
     res.status(201).json(await connectAgent(pool, creatorOf(res).id, req.body));
   } catch (err) {
     fail(res, err, 'connecting an agent');

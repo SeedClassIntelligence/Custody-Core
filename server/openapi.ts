@@ -133,6 +133,7 @@ const attestationView = obj(
 );
 
 const schemas: J = {
+  ObservationGrant: obj({ name: str(), include_evidence: { type: 'boolean' }, source_path: nullable(str()), id: ref('Uuid'), principal_id: ref('Uuid'), work_session_id: ref('Uuid'), project_id: ref('Uuid'), repository_id: ref('Uuid'), requester_id: ref('Uuid'), created_at: ref('Timestamp'), expires_at: ref('Timestamp'), revoked_at: nullable(ref('Timestamp')) }, ['include_evidence','source_path','id','principal_id','work_session_id','project_id','repository_id','requester_id','created_at','expires_at','revoked_at']),
   Uuid: str({ format: 'uuid' }),
   Sha1: str({ pattern: '^[0-9a-f]{40}$', description: 'A full 40-character lowercase commit id.' }),
   Sha256: str({ pattern: '^[0-9a-f]{64}$' }),
@@ -273,6 +274,13 @@ const paths: J = {
     }),
     get: op('listHolds', 'The holds on a session this principal requested, open and cleared.', ['Work sessions'], MACHINE, { description: 'Scope `work-sessions:read`.', parameters: [ID], responses: { '200': ok('The holds.', obj({ holds: arr(ref('Hold')) })), ...errors('Unauthorized', 'Forbidden', 'NotFound') } })
   },
+  '/api/v2/work-sessions/{id}/observed-source': {
+    get: op('readObservedSource', 'Read one owner-selected file at an accepted session commit.', ['Work sessions'], MACHINE, {
+      description: 'Requires an active session, a live source grant and both read and observe scopes. UTF-8 text up to 256 KiB.',
+      parameters: [ID, { ...COMMIT_QUERY, required: true, description: 'Real commit id accepted for this session.' }],
+      responses: { '200': ok('The authorized snapshot.', obj({ commit: ref('Sha1'), path: str(), text: str(), sha256: ref('Sha256') }, ['commit','path','text','sha256'])), ...errors('BadRequest','Unauthorized','Forbidden','NotFound','Unavailable') }
+    })
+  },
   '/api/v2/work-sessions/{id}/commits': {
     get: op('listSessionCommits', 'Which real commit each pushed commit became.', ['Work sessions'], MACHINE, { description: 'Scope `work-sessions:read`.', parameters: [ID], responses: { '200': ok('The pairs.', ref('SessionCommits')), ...errors('Unauthorized', 'Forbidden', 'NotFound') } })
   },
@@ -383,6 +391,16 @@ const paths: J = {
       requestBody: jsonBody(ref('SubmissionGrantRequest')), responses: { '201': ok('Granted.', obj({ grant: ref('SubmissionGrant') })), ...errors('BadRequest', 'Unauthorized', 'NotFound', 'Conflict', 'Unprocessable') }
     })
   },
+  '/api/v1/session-observation-grants': {
+    get: op('listObservationGrants', 'Owner only. All grants or a session and its eligible observers.', ['Owner'], OWNER, { parameters: [{ name: 'work_session_id', in: 'query', required: false, schema: ref('Uuid') }], responses: { '200': ok('Grants.', obj({ grants: arr(ref('ObservationGrant')), observers: arr(obj({ id: ref('Uuid'), name: str() }, ['id','name'])) })), ...errors('BadRequest','Unauthorized','Forbidden') } }),
+    post: op('createObservationGrant', 'Authorize a separate observer to read one session and its accepted commits until expiry.', ['Owner'], OWNER, {
+      requestBody: jsonBody(obj({ principal_id: ref('Uuid'), work_session_id: ref('Uuid'), expires_at: ref('Timestamp'), include_evidence: { type: 'boolean', default: false, description: 'Also disclose the full evidence report including submission payloads.' }, source_path: str({ description: 'One literal, readable text file in an active session. Omit to share no source.' }) }, ['principal_id','work_session_id','expires_at'])),
+      responses: { '201': ok('Granted.', obj({ grant: ref('ObservationGrant') })), ...errors('BadRequest','Unauthorized','Forbidden','NotFound','Conflict','Unprocessable') }
+    })
+  },
+  '/api/v1/session-observation-grants/{id}/revoke': {
+    post: op('revokeObservationGrant', 'Irreversibly revoke an observation grant.', ['Owner'], OWNER, { parameters: [pathParam('id','The grant.')], responses: { '200': ok('Revoked.', obj({ grant: ref('ObservationGrant') })), ...errors('Unauthorized','Forbidden','NotFound') } })
+  },
   '/api/v1/attestation-submission-grants/{id}/revoke': {
     post: op('revokeSubmissionGrant', 'Revoke a grant (final).', ['Owner'], OWNER, { parameters: [pathParam('id', 'The grant.')], responses: { '200': ok('Revoked.', obj({ grant: ref('SubmissionGrant') })), ...errors('Unauthorized', 'NotFound') } })
   },
@@ -413,7 +431,10 @@ export const openApiDocument: J = {
     title: 'Custody Core integration API',
     version: '1.0.0',
     summary: 'Let an outside platform request, work on, evidence and promote code under the creator\'s control.',
-    'x-custody-contracts': { [SUBMISSION_CONTRACT.name]: { version: SUBMISSION_CONTRACT.version, scope: 'attestations:submit', route: 'POST /api/v2/work-sessions/{id}/attestations', claim: ATTRIBUTION_CLAIM, document: 'docs/contracts/commit-attribution-submission.v1.md' } },
+    'x-custody-contracts': {
+      [SUBMISSION_CONTRACT.name]: { version: SUBMISSION_CONTRACT.version, scope: 'attestations:submit', route: 'POST /api/v2/work-sessions/{id}/attestations', claim: ATTRIBUTION_CLAIM, document: 'docs/contracts/commit-attribution-submission.v1.md' },
+      'session-evidence-observation': { version: '1', scopes: ['work-sessions:read','work-sessions:observe'], routes: ['GET /api/v2/work-sessions/{id}','GET /api/v2/work-sessions/{id}/commits'], optional_routes: ['GET /api/v2/work-sessions/{id}/evidence','GET /api/v2/work-sessions/{id}/observed-source'], grant: 'Owner-only, exact session with expiry and irreversible revocation. Evidence and source require separate opt-ins.', document: 'docs/contracts/session-evidence-observation.v1.md' }
+    },
     description: [
       'Machine callers sign in with a **client assertion**: a short-lived JWT signed with a key registered for their principal (EdDSA or ES256), sent as `Authorization: Bearer <jwt>` on every request. Claims: `iss` = `sub` = the principal id, `aud` = `custody-core`, `iat`, `exp` (at most 300 seconds after `iat`), a unique `jti`; header: `alg`, `kid` (the key id). What a caller may do comes from its principal\'s recorded scopes, never from the token.',
       'Owners use the `/api/v1` routes listed here with their signed-in session (a login with the authenticator code step). Approval and promotion decisions are only ever made there, by a person.',

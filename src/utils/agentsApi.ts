@@ -8,7 +8,7 @@ async function jsonOrThrow(res: Response, what: string): Promise<any> {
   return body;
 }
 
-export type AgentAccess = 'propose' | 'look_only' | 'custom';
+export type AgentAccess = 'propose' | 'look_only' | 'observer' | 'custom';
 export interface Agent {
   id: string;
   name: string;
@@ -27,7 +27,7 @@ export async function fetchAgents(projectId: string): Promise<Agent[]> {
 export async function fetchAgent(id: string): Promise<Agent> {
   return (await jsonOrThrow(await authFetch(`/api/v1/agents/${id}`), 'Checking the agent')).agent;
 }
-export async function connectAgent(input: { name: string; kind: string; project_id: string; access: 'propose' | 'look_only'; public_key: Record<string, string> }): Promise<{ agent: Agent; key_id: string; algorithm: string }> {
+export async function connectAgent(input: { name: string; kind: string; project_id: string; access: 'propose' | 'look_only' | 'observer'; public_key: Record<string, string> }): Promise<{ agent: Agent; key_id: string; algorithm: string }> {
   return jsonOrThrow(await authFetch('/api/v1/agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }), 'Connecting the agent');
 }
 export async function changeAgent(id: string, action: 'pause' | 'resume' | 'disconnect'): Promise<Agent> {

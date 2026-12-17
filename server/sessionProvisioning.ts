@@ -1,3 +1,4 @@
+import { readObserved } from './sessionObservation';
 import express from 'express';
 import { withProtocolPaths } from './protocolPaths';
 import type pg from 'pg';
@@ -340,12 +341,23 @@ sessionProvisioningRouter.post('/:id/credential', requireScope('repositories:pus
   }
 });
 
+async function sessionCommits(pool: pg.Pool | pg.PoolClient, id: string) {
+  const rows = (await pool.query(`SELECT view_sha, real_sha, parent_view_sha, declared_author, created_at FROM session_commit WHERE work_session_id = $1 ORDER BY created_at, view_sha`, [id])).rows;
+  return {
+    session_id: id,
+    commits: rows.map((r) => ({ view_sha: r.view_sha, real_sha: r.real_sha, parent_view_sha: r.parent_view_sha, declared_author: r.declared_author, created_at: new Date(r.created_at).toISOString() }))
+  };
+}
+
 sessionProvisioningRouter.get('/:id/commits', requireScope('work-sessions:read'), async (req, res) => {
   const pool = getDbPool();
   if (!pool) return res.status(503).json({ error: 'Database not connected.' });
   if (!UUID.test(req.params.id)) return res.status(404).json({ error: 'No such work session.' });
   try {
     const p = principalOf(res);
+    if (p.scopes.includes('work-sessions:observe')) {
+      return await readObserved(res, req.params.id, 'commits', (c, g) => sessionCommits(c, g.work_session_id));
+    }
     const s = (
       await pool.query(
         `SELECT s.id FROM work_session s JOIN project pr ON pr.id = s.project_id
@@ -355,11 +367,7 @@ sessionProvisioningRouter.get('/:id/commits', requireScope('work-sessions:read')
       )
     ).rows[0];
     if (!s) return res.status(404).json({ error: 'No such work session.' });
-    const rows = (await pool.query(`SELECT view_sha, real_sha, parent_view_sha, declared_author, created_at FROM session_commit WHERE work_session_id = $1 ORDER BY created_at, view_sha`, [s.id])).rows;
-    res.json({
-      session_id: s.id,
-      commits: rows.map((r) => ({ view_sha: r.view_sha, real_sha: r.real_sha, parent_view_sha: r.parent_view_sha, declared_author: r.declared_author, created_at: new Date(r.created_at).toISOString() }))
-    });
+    res.json(await sessionCommits(pool, s.id));
   } catch (err: any) {
     console.error('[provisioning] commits:', err?.message ?? err);
     res.status(500).json({ error: 'Something went wrong on the server.' });

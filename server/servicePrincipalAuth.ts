@@ -31,6 +31,7 @@ const JWT_ALG_FOR_KEY: Record<string, KeyAlgorithm> = { EdDSA: 'Ed25519', ES256:
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface AuthenticatedPrincipal {
+  signingKeyId?: string;
   id: string;
   creatorId: string;
   name: string;
@@ -140,6 +141,7 @@ export async function verifyClientAssertion(pool: pg.Pool, token: string, nowMs 
 
   return {
     id: found.id,
+    signingKeyId: kid,
     creatorId: found.creator_id,
     name: found.name,
     platformType: found.platform_type,

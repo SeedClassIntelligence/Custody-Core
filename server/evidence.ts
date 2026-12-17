@@ -1,3 +1,4 @@
+import { readObserved } from './sessionObservation';
 import crypto from 'node:crypto';
 import express from 'express';
 import type pg from 'pg';
@@ -408,7 +409,7 @@ export async function evaluateEvidence(c: pg.Pool | pg.PoolClient, sessionId: st
   return { commit, ready: out.every((x) => !x.required || x.state === 'satisfied'), requirements: out };
 }
 
-async function evidenceReport(c: pg.Pool, sessionId: string, commitParam: unknown) {
+async function evidenceReport(c: pg.Pool | pg.PoolClient, sessionId: string, commitParam: unknown) {
   let commit: string | null = null;
   if (commitParam !== undefined) {
     if (typeof commitParam !== 'string' || !HEX40.test(commitParam)) throw new EvidenceError(400, 'commit must be a full 40-character lowercase commit id.', 'invalid');
@@ -450,6 +451,9 @@ evidenceV2Router.get('/:id/evidence', requireScope('work-sessions:read'), async 
   if (!UUID.test(req.params.id)) return res.status(404).json({ error: 'No such work session.' });
   try {
     const p = principalOf(res);
+    if (p.scopes.includes('work-sessions:observe')) {
+      return await readObserved(res, req.params.id, 'evidence', (c, g) => evidenceReport(c, g.work_session_id, req.query.commit));
+    }
     const s = (
       await pool.query(
         `SELECT s.id FROM work_session s JOIN project pr ON pr.id = s.project_id

@@ -105,6 +105,46 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Work sessions screen', () => {
+  it('only shows owner controls when authorized, opts in explicitly and attributes reads after revoke', async () => {
+    const user = userEvent.setup();
+    const path = '/api/v1/session-observation-grants';
+    let grants: any[] = [];
+    handler = (method, url, body) => {
+      if (url === path && method === 'GET') return { status: 200, body: { grants, observers: [{ id: AUTH, name: 'Inspector' }] } };
+      if (url === path && method === 'POST') {
+        const grant = { ...body, id: PID, project_id: PROJECT, repository_id: PROJECT, requester_id: ISSUER, created_at: new Date().toISOString(), revoked_at: null };
+        grants = [{ ...grant, name: 'Inspector' }];
+        return { status: 201, body: { grant } };
+      }
+      if (url === path + '/' + PID + '/revoke') {
+        grants[0].revoked_at = new Date().toISOString();
+        return { status: 200, body: { grant: grants[0] } };
+      }
+      return sessionsServer(method, url, body);
+    };
+    const view = render(<SessionsView projectId={PROJECT} />);
+    await screen.findByText('Fix the login bug');
+    expect(screen.queryByText('Grant access')).toBeNull();
+    expect(calls.some(c => c.path.startsWith(path))).toBe(false);
+    sessions = [session({status:'active'})];
+    view.rerender(<SessionsView projectId={PROJECT} revision={2} owner />);
+    await user.click(await screen.findByText('Grant access'));
+    const region = within(await screen.findByRole('region', {name:'Session observers'}));
+    await region.findByRole('option',{name:/Inspector/});
+    await user.selectOptions(region.getByLabelText('Observer'),AUTH);
+    const check = region.getByRole('checkbox') as HTMLInputElement;
+    expect(check.checked).toBe(false);
+    await user.click(check);
+    await user.type(region.getByPlaceholderText('src/example.ts'),'src/summary.mjs');
+    await user.click(region.getByText('Grant read-only access'));
+    const revoke = await region.findByText('Revoke access');
+    expect(calls.find(c=>c.method==='POST' && c.path===path)?.body).toMatchObject({ principal_id:AUTH, work_session_id:SID, include_evidence:true, source_path:'src/summary.mjs' });
+    await user.click(revoke);
+    await region.findByText(/Revoked ·/);
+    view.rerender(<SessionsView projectId={PROJECT} revision={3} owner events={[{seq:1,project_id:PROJECT,subject_id:SID,action:'session_observation.read',timestamp:new Date().toISOString(),payload:{grant_id:PID,resource:'source',path:'src/summary.mjs'}} as any]} />);
+    await region.findByText(/Inspector · Source file/);
+  });
+
   it('shows a waiting session with its evidence warning, and approving it calls the approve route once', async () => {
     const user = userEvent.setup();
     render(<SessionsView projectId={PROJECT} />);
