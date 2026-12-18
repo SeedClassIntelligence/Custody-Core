@@ -66,7 +66,7 @@ jobs:
       result: \${{ steps.run.outputs.result }}
       report_sha256: \${{ steps.run.outputs.report_sha256 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Run the base branch's gate on this commit (holds no keys)
