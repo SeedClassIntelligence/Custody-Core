@@ -262,7 +262,7 @@ const paths: J = {
   },
   '/api/v2/work-sessions/{id}/credential': {
     post: op('issueSessionCredential', 'Prepare an approved session and get its git credential (or a replacement).', ['Work sessions'], MACHINE, {
-      description: 'Scope `repositories:push-session`; only the principal that requested the session. First call (session `approved`): the gateway builds a filtered one-commit view of the repository and issues a credential (201). Later calls (session `active`): a replacement; the old credential stops working at once (200). Failures return the session to `approved` with nothing issued.',
+      description: 'Scope `repositories:read-session` for read-only sessions or `repositories:push-session` for read or write sessions. Only the principal that requested the session. First call (session `approved`): the gateway builds a filtered one-commit view of the repository and issues a credential (201). Later calls (session `active`): a replacement; the old credential stops working at once (200). Failures return the session to `approved` with nothing issued.',
       parameters: [ID], responses: { '200': ok('A replacement credential.', ref('SessionCredential')), '201': ok('Prepared; the credential is shown once.', ref('SessionCredential')), ...errors('Unauthorized', 'Forbidden', 'NotFound', 'Conflict', 'Unprocessable', 'TooMany', 'Unavailable') }
     })
   },

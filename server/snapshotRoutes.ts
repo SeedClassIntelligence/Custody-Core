@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { getDbPool, insertEvent } from './db';
 import { creatorOf } from './auth';
 import { checkSnapshot, openSnapshotStream, snapshotFile } from './snapshots';
+import { verifyDueBackups } from './recovery';
 import { VaultError } from './vault';
 
 /**
@@ -22,8 +23,9 @@ snapshotsRouter.get('/', async (req, res) => {
   if (!UUID.test(projectId(req))) return res.status(404).json({ error: 'Project not found.' });
   try {
     const rows = (await db.query(
-      `SELECT s.id, s.door_id, s.trigger, s.refs, s.sha256, s.size_bytes, s.created_at, r.full_name
+      `SELECT s.id, s.door_id, s.trigger, s.refs, s.sha256, s.size_bytes, s.created_at, r.full_name, h.checked_at, h.primary_state, h.owner_state
          FROM mirror_snapshot s JOIN repository r ON r.id = s.repository_id JOIN project p ON p.id = r.project_id
+         LEFT JOIN backup_health h ON h.snapshot_id=s.id
         WHERE p.id = $1 AND p.creator_id = $2 ORDER BY s.created_at DESC`,
       [projectId(req), creatorOf(res).id]
     )).rows;
@@ -52,6 +54,8 @@ snapshotsRouter.get('/:snapshotId/bundle', async (req, res) => {
     res.setHeader('X-Snapshot-SHA256', row.sha256);
     res.setHeader('Content-Type', 'application/octet-stream');
     if (req.query.encrypted === '1') {
+      const health=await checkSnapshot(row);
+      if(!health.ok || !health.encrypted) return res.status(409).json({error:'This copy could not be verified as encrypted. Check the backup first.'});
       res.setHeader('Content-Disposition', `attachment; filename="${base}.bundle.vault"`);
       res.setHeader('X-Snapshot-Encryption', 'vault-v1');
       return void fs.createReadStream(file).pipe(res);
@@ -97,6 +101,7 @@ snapshotsRouter.post('/:snapshotId/verify', async (req, res) => {
       [req.params.snapshotId, projectId(req), creatorOf(res).id]
     )).rows[0];
     if (!row) return res.status(404).json({ error: 'Snapshot not found.' });
+    if(creatorOf(res).role==='owner') await verifyDueBackups(db,row.id);
     const result = await checkSnapshot(row);
     await insertEvent({
       project_id: projectId(req), actor_type: 'creator', actor_id: creatorOf(res).id, action: result.ok ? 'mirror.verified' : 'mirror.corrupt', subject_type: 'snapshot', subject_id: row.id,

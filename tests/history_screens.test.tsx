@@ -23,6 +23,7 @@ vi.mock('../src/auth/supabase', () => ({
 }));
 
 import { ShareModal } from '../src/components/ShareModal';
+import { MirrorBackupView } from '../src/components/MirrorBackupView';
 import { HistoryView, ago } from '../src/components/HistoryView';
 
 const PROJECT_ID = '11111111-1111-4111-8111-111111111111';
@@ -118,6 +119,28 @@ describe('History', () => {
       if (method === 'POST' && path === `/api/v1/projects/${PROJECT_ID}/repositories/${R1}/restore`) return restoreAnswer ?? { status: 200, body: { restored: { commit: body.commit, summary: 'x' }, previous_head: head, head: C(9) } };
       throw new Error(`unhandled ${method} ${path}`);
     };
+  });
+
+  it('restores one selected file without accidentally restoring the version',async()=>{
+    const user=userEvent.setup();
+    render(<HistoryView project={project()}/>);
+    await user.click(await screen.findByText('Change 2'));
+    await user.click(await screen.findByText('Restore only this file'));
+    expect((screen.getByLabelText('File path') as HTMLInputElement).value).toBe('index.html');
+    await user.click(screen.getByText('Restore this file'));
+    await screen.findByText(/Restored index.html/);
+    expect(calls.find(x=>x.method==='POST')?.body).toEqual({commit:C(2),expected_head:C(1),path:'index.html'});
+  });
+
+  it('separates server and owner copy health and checks the selected recovery point',async()=>{
+    const user=userEvent.setup();
+    handler=method=>({status:200,body:method==='POST'?{ok:true}:{snapshots:[{id:R1,trigger:'before_restore',created_at:hoursAgo(1),full_name:'org/site',size_bytes:100,primary_state:'verified',owner_state:'unavailable'}]}});
+    render(<MirrorBackupView project={project()}/>);
+    await screen.findByText('Your drive · Storage unavailable');
+    expect(screen.getByText('Server · Verified')).toBeTruthy();
+    await user.click(screen.getByText('Check now'));
+    await screen.findByText(/server copy opened/);
+    expect(calls.find(x=>x.method==='POST')?.path).toBe('/api/v1/projects/'+PROJECT_ID+'/snapshots/'+R1+'/verify');
   });
 
   it('lists versions in plain words, newest first, with the current one marked and restores explained', async () => {

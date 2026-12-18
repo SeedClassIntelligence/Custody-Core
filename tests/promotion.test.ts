@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { CodeHome } from '../server/codeHome';
 import { getAdminPool, getDbPool, runMigrations, verifyServerProjectEvents } from '../server/db';
 import { addPrincipalKey, registerPrincipal, revokeKey } from '../server/servicePrincipals';
 import { expireOverdueSessions } from '../server/workSessions';
@@ -176,6 +177,51 @@ describe('Promotion', () => {
   async function resetMain() {
     out1(['update-ref', 'refs/heads/main', base], upstream());
   }
+
+  it('Look only can clone, never write, and old credentials stay dead after pause, resume and disconnect', async () => {
+    const key=newKey('ES256');
+    const connected=await h.api(creator,'POST','/agents',{name:'Reader',kind:'codex',project_id:projectId,access:'look_only',public_key:key.publicJwk});
+    expect(connected.status,JSON.stringify(connected.body)).toBe(201);
+    const person={id:connected.body.agent.id,key,keyId:connected.body.key_id};
+    const request=(write=false)=>v2(person,'POST','/work-sessions',{
+      project_id:projectId,repository_id:repoId,executor:{type:'ai_assistant',display_name:'Reader'},sponsor:{type:'creator',id:creator.id},
+      base_commit:base,objective:'Review one file',
+      access:{repository:write?'read_and_push':'read',allowed_read_paths:['README.md'],allowed_write_paths:write?['README.md']:[],prohibited_paths:[]}
+    });
+    expect((await request(true)).status).toBe(403);
+    const change=(action:string)=>h.api(creator,'POST','/agents/'+person.id+'/'+action,{});
+    async function approve(){
+      const requested=await request();
+      expect(requested.status,JSON.stringify(requested.body)).toBe(202);
+      const id=requested.body.session_id;
+      const path='/work-sessions/'+id;
+      expect((await v2(person,'POST',path+'/credential')).status).toBe(409);
+      expect((await h.api(creator,'POST','/projects/'+projectId+path+'/approve',{})).status).toBe(200);
+      const response=await v2(person,'POST',path+'/credential');
+      expect(response.status,JSON.stringify(response.body)).toBe(201);
+      expect(response.body.read_only).toBe(true);
+      const url=response.body.git_url.replace('http://','http://x:'+response.body.credential.token+'@');
+      return {id,url,fetch:async()=> (await gitc(['ls-remote',url])).code};
+    }
+    const one=await approve();
+    const dir=path.join(work,'reader');
+    expect((await gitc(['clone','--quiet',one.url,dir])).code).toBe(0);
+    expect(fs.existsSync(path.join(dir,'README.md'))).toBe(true);
+    expect(fs.existsSync(path.join(dir,'src'))).toBe(false);
+    expect((await gitc(['push','origin','HEAD:refs/heads/session/'+one.id+'/work'],dir)).code).not.toBe(0);
+    expect((await change('pause')).status).toBe(200);
+    expect(await one.fetch()).not.toBe(0);
+    expect((await sessionRow(one.id)).status).toBe('closed');
+    expect((await change('resume')).status).toBe(200);
+    expect(await one.fetch()).not.toBe(0);
+    expect((await v2(person,'POST','/work-sessions/'+one.id+'/credential')).status).toBe(409);
+    const two=await approve();
+    expect(await two.fetch()).toBe(0);
+    expect((await change('disconnect')).status).toBe(200);
+    expect(await two.fetch()).not.toBe(0);
+    expect((await events()).filter(e=>e.action==='session_credential.revoked' && [one.id,two.id].includes(e.subject_id))).toHaveLength(2);
+    expect(upstreamMain()).toBe(base);
+  },180000);
 
   it('moves the default branch to the session\'s commit once the evidence is ready and the owner approves, then ends the session', async () => {
     const s = await session({ n: 2 });
@@ -497,6 +543,11 @@ describe('Promotion', () => {
     const archived=await ok('clean',{sha:extra,name:'unfinished',archive:true});
     expect(out1(['rev-parse','refs/tags/'+archived.tag],upstream())).toBe(extra);
     await ok('clean',{sha:base,name:'old',archive:false});
+    const points=(await db.query("SELECT trigger,commit_sha FROM mirror_snapshot WHERE repository_id=$1",[repoId])).rows;
+    expect(points).toEqual(expect.arrayContaining([
+      {trigger:'before_merge',commit_sha:base},{trigger:'before_promotion',commit_sha:base},
+      {trigger:'before_restore',commit_sha:merge.commit},{trigger:'before_branch_removal',commit_sha:extra}
+    ]));
     const remaining=await ok('branches');
     expect(remaining.some((b:any)=>['unfinished','old',link.branch,proposed.branch].includes(b.name))).toBe(false);
     const sessionBranch=remaining.find((b:any)=>b.name==='session/'+s.id+'/work');
@@ -516,6 +567,26 @@ describe('Promotion', () => {
     if(process.env.CODE_HOME_TEST_REPORT)fs.writeFileSync(process.env.CODE_HOME_TEST_REPORT,JSON.stringify({state,start,people,drift,directBlocked:direct.code!==0,failed,passed,branches,base,sha,merge,restorePassed,originalTree,restoredTree,chainVerified:chain.isValid,restored,archived,audit},null,2));
     st.rulesets.clear();
   },240_000);
+
+  it('recovers interrupted protection on refresh without repeating a GitHub write',async()=>{
+    await resetMain();
+    standIn.setInstallationPermissions(INSTALLATION,{contents:'write',metadata:'read',administration:'write',checks:'read',statuses:'read',pull_requests:'write',actions:'write'});
+    const home=await CodeHome.open(db,creator.id,projectId,repoId);
+    const original=home.log.bind(home);
+    home.log=async(action,payload)=>{
+      if(action==='protected') throw Error('stopped before recording');
+      await original(action,payload);
+    };
+    await expect(home.protect(base,{name:'test',app:15368})).rejects.toThrow('stopped before recording');
+    const rules=standIn.repoState(APP).rulesets;
+    const count=rules.size;
+    const restarted=await CodeHome.open(db,creator.id,projectId,repoId);
+    expect((await restarted.snapshot()).verified).toBe(true);
+    expect((await restarted.snapshot()).verified).toBe(true);
+    expect(rules.size).toBe(count);
+    expect((await events()).filter(e=>e.action==='code_home.protected' && e.payload.recovered)).toHaveLength(1);
+    rules.clear();
+  });
 
   it('the project\'s record still verifies', async () => {
     const check = await verifyServerProjectEvents(projectId);

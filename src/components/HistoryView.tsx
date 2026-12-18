@@ -25,6 +25,7 @@ const VersionRow: React.FC<{
 }> = ({ projectId, repositoryId, history, version, byCommit, onRestored }) => {
   const [detail, setDetail] = useState<VersionDetail | null>(null);
   const [open, setOpen] = useState(false);
+  const [file,setFile]=useState<string|null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,9 +47,10 @@ const VersionRow: React.FC<{
     setBusy(true);
     setError(null);
     try {
-      const result = await restoreVersion(projectId, repositoryId, version.commit, history.head);
+      const result = file!==null ? await restoreVersion(projectId,repositoryId,version.commit,history.head,file) : await restoreVersion(projectId, repositoryId, version.commit, history.head);
       setConfirming(false);
       if (result?.review) return onRestored("Restore waiting in Code Home → Review changes (#" + result.review.number + "). Your main version has not changed. Finish the review after tests pass.");
+      if(file!==null) return onRestored('Restored '+file+'. All other files stayed the same.');
       onRestored(`Restored: the project now has the files it had at "${version.summary}". Nothing was deleted. To undo this, restore the version just above it in the list.`);
     } catch (e: any) {
       setError(e.code === 'head_moved' ? `${e.message}` : e.message);
@@ -78,7 +80,7 @@ const VersionRow: React.FC<{
             <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded border border-indigo-700 bg-indigo-950/60 text-indigo-300">Current</span>
           ) : (
             !confirming && (
-              <button onClick={() => setConfirming(true)} className="text-xs text-indigo-300 hover:text-indigo-200 border border-zinc-700 hover:border-indigo-600 rounded-lg px-3 py-1.5 flex items-center gap-1.5">
+              <button onClick={() => {setFile(null);setConfirming(true);}} className="text-xs text-indigo-300 hover:text-indigo-200 border border-zinc-700 hover:border-indigo-600 rounded-lg px-3 py-1.5 flex items-center gap-1.5">
                 <RotateCcw className="w-3.5 h-3.5" /> Restore this version
               </button>
             )
@@ -95,6 +97,7 @@ const VersionRow: React.FC<{
               <span className="font-sans text-zinc-500 inline-block w-16">{CHANGE_WORD[f.change] ?? f.change}</span>
               {f.from ? `${f.from} → ` : ''}
               {f.path}
+              {!version.is_current && !busy && f.change!=='removed' && <button className="ml-3 text-indigo-300 font-sans" onClick={()=>{setFile(f.path);setConfirming(true);}}>Restore only this file</button>}
             </div>
           ))}
           {detail && detail.total_files > detail.files.length && <div className="text-zinc-500">...and {detail.total_files - detail.files.length} more files.</div>}
@@ -106,9 +109,14 @@ const VersionRow: React.FC<{
           <div className="flex items-start gap-2 text-amber-200">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <p>
+              <label className="flex items-center gap-2 mb-2"><input type="checkbox" disabled={busy} checked={file!==null} onChange={e=>setFile(e.target.checked?'':null)} />Restore just one file</label>
+              {file!==null ? <>
+                <input aria-label="File path" className="w-full bg-zinc-950 border border-zinc-700 rounded p-2 font-mono text-zinc-100" placeholder="e.g. src/home.ts" disabled={busy} value={file} onChange={e=>setFile(e.target.value)} />
+                <p>Only this file will come back from “{version.summary}”. Other files stay as they are. Protected projects still require review.</p>
+              </> : <p>
                 Protected repositories require a review and passing tests in Code Home. This puts the project's files back exactly as they were at <strong>"{version.summary}"</strong> ({ago(version.at)}). Everything made since then is replaced in the current files, but <strong>nothing is deleted</strong>: it all stays in the list, and you can restore any of it later.
-              </p>
+              </p>}
+              <p>Custody will save a verified restore point first.</p>
               {busyNow > 0 && (
                 <p>
                   Work is in progress on this project ({history.in_flight.sessions} automated session{history.in_flight.sessions === 1 ? '' : 's'}, {history.in_flight.doors} shared access{history.in_flight.doors === 1 ? '' : 'es'}). Changes people were about to add may no longer fit and would need to be started again.
@@ -117,10 +125,10 @@ const VersionRow: React.FC<{
             </div>
           </div>
           <div className="flex gap-2">
-            <button disabled={busy} onClick={restore} className="bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white font-semibold px-3 py-1.5 rounded-lg">
-              {busy ? 'Restoring...' : 'Yes, restore it'}
+            <button disabled={busy || (file!==null && !file.trim())} onClick={restore} className="bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white font-semibold px-3 py-1.5 rounded-lg">
+              {busy ? 'Restoring...' : file!==null?'Restore this file':'Yes, restore it'}
             </button>
-            <button onClick={() => setConfirming(false)} className="text-zinc-400 px-3 py-1.5">
+            <button disabled={busy} onClick={() => setConfirming(false)} className="text-zinc-400 px-3 py-1.5">
               Cancel
             </button>
           </div>

@@ -8,7 +8,8 @@ export const LibraryView: React.FC<{
   activeProjectId: string;
   onOpen: (projectId: string) => void;
   onClaimNew: () => void;
-}> = ({ projects, activeProjectId, onOpen, onClaimNew }) => {
+  onProtectFiles?: () => void;
+}> = ({ projects, activeProjectId, onOpen, onClaimNew, onProtectFiles }) => {
   const [filter, setFilter] = useState('');
   const q = filter.trim().toLowerCase();
   const shown = q ? projects.filter((p) => p.name.toLowerCase().includes(q) || p.repositories.some((r) => r.full_name.toLowerCase().includes(q))) : projects;
@@ -25,9 +26,14 @@ export const LibraryView: React.FC<{
             {projects.length === 0 ? 'Nothing here yet.' : `${projects.length} project${projects.length === 1 ? '' : 's'} · ${repoCount} repositor${repoCount === 1 ? 'y' : 'ies'}`}
           </p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        {onProtectFiles && <button onClick={onProtectFiles} className="border border-teal-700 text-teal-200 text-xs font-semibold px-4 py-2.5 rounded-xl flex items-center gap-1.5">
+          <Lock size={15}/> Protect files & folders
+        </button>}
         <button onClick={onClaimNew} className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2.5 rounded-xl flex items-center gap-1.5">
           <Plus className="w-4 h-4" /> Add a project
         </button>
+        </div>
       </div>
 
       {projects.length > 4 && (

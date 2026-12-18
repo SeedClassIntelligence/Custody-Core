@@ -1,4 +1,7 @@
 import { CodeHome, homeError } from './codeHome';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import express from 'express';
 import type pg from 'pg';
 import { getDbPool, insertEvent } from './db';
@@ -148,10 +151,38 @@ async function mustBeOnBranch(dir: string, commit: string, head: string) {
   }
 }
 
+// Build the new tree in an isolated index. Reject file/directory collisions and
+// any implicit edits, including removals of neighboring files.
+async function oneFileTree(dir:string, source:string, head:string, name:string) {
+  const entry=await gitIn(dir,['--literal-pathspecs','ls-tree','-z',source,'--',name]);
+  const match=/^(100644|100755) blob ([0-9a-f]{40})\t([^\0]+)\0$/.exec(entry.stdout);
+  if(entry.code || !match || match[3]!==name) throw new HistoryError(422,'Choose a regular file that exists in the selected version.','not_a_file');
+  const tmp=await fs.mkdtemp(path.join(os.tmpdir(),'custody-index-'));
+  try {
+    const env={GIT_INDEX_FILE:path.join(tmp,'index')};
+    const run=async(args:string[])=>{
+      const result=await gitIn(dir,args,env);
+      if(result.code) throw new HistoryError(409,'This file could not be restored by itself. Check for a conflicting folder.','file_conflict');
+      return result.stdout;
+    };
+    await run(['read-tree',head]);
+    await run(['update-index','--add','--cacheinfo',match[1],match[2],name]);
+    const tree=(await run(['write-tree'])).trim();
+    const changes=await run(['diff-tree','--no-commit-id','--name-only','--no-renames','-r','-z',head,tree]);
+    if(changes && changes!==name+'\0') throw new HistoryError(409,'Other files would also change. Restore cancelled.','file_conflict');
+    return tree;
+  } finally { await fs.rm(tmp,{recursive:true,force:true}); }
+}
+
 export async function restoreVersion(pool: pg.Pool, creatorId: string, projectId: string, repositoryId: string, body: unknown) {
   const b = body as Record<string, unknown> | null;
-  if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).some((k) => !['commit', 'expected_head'].includes(k)) || typeof b.commit !== 'string' || !HEX40.test(b.commit) || typeof b.expected_head !== 'string' || !HEX40.test(b.expected_head)) {
+  if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).some((k) => !['commit', 'expected_head', 'path'].includes(k)) || typeof b.commit !== 'string' || !HEX40.test(b.commit) || typeof b.expected_head !== 'string' || !HEX40.test(b.expected_head)) {
     throw new HistoryError(400, 'Send { "commit": <the version to bring back>, "expected_head": <the current version you were shown> }, both full 40-character ids.', 'invalid');
+  }
+  const file=b.path;
+  if(file!==undefined && (typeof file!=='string' || !file.trim() || file.length>4096 || /[\\\x00-\x1f\x7f]/.test(file) ||
+    file.split('/').some(part=>!part || part==='.' || part==='..' || part.toLowerCase()==='.git'))) {
+    throw new HistoryError(400,'Choose one file using its path inside the project.','invalid_path');
   }
   const { commit, expected_head } = b as { commit: string; expected_head: string };
   const t = await ownRepository(pool, creatorId, projectId, repositoryId);
@@ -166,17 +197,19 @@ export async function restoreVersion(pool: pg.Pool, creatorId: string, projectId
     await mustBeOnBranch(dir, commit, head);
     const [oldTree, headTree] = await Promise.all([gitIn(dir, ['rev-parse', `${commit}^{tree}`]), gitIn(dir, ['rev-parse', `${head}^{tree}`])]);
     if (oldTree.code !== 0 || headTree.code !== 0) throw new HistoryError(502, 'The version could not be read.', 'provider_unavailable');
-    if (oldTree.stdout.trim() === headTree.stdout.trim()) throw new HistoryError(409, 'The project already has exactly these files, so there is nothing to restore.', 'already_this_version');
+    const tree=typeof file==='string' ? await oneFileTree(dir,commit,head,file) : oldTree.stdout.trim();
+    if (tree === headTree.stdout.trim()) throw new HistoryError(409, 'The project already has exactly these files, so there is nothing to restore.', 'already_this_version');
     const summary = (await gitIn(dir, ['log', '-1', '--format=%s', commit])).stdout.trim().slice(0, 200);
     const who = displayName.replace(/[\r\n<>]/g, ' ').trim().slice(0, 100) || 'The owner';
-    const message = `Restore version ${commit.slice(0, 7)}\n\nBrought back the files exactly as they were in "${summary}" (${commit}). Requested by ${who} through Custody Core. Nothing was deleted: the versions in between are still in the history.\n\n${RESTORED_FROM_TRAILER}: ${commit}\n`;
+    const message = file ? `Restore file from ${commit.slice(0,7)}\n\n${file}\n\nCustody-File-Restored-From: ${commit}\n` :
+      `Restore version ${commit.slice(0, 7)}\n\nBrought back the files exactly as they were in "${summary}" (${commit}). Requested by ${who} through Custody Core. Nothing was deleted: the versions in between are still in the history.\n\n${RESTORED_FROM_TRAILER}: ${commit}\n`;
     const ident = { GIT_AUTHOR_NAME: who, GIT_AUTHOR_EMAIL: 'noreply@custody-core.invalid', GIT_COMMITTER_NAME: 'Custody Core', GIT_COMMITTER_EMAIL: 'noreply@custody-core.invalid' };
-    const made = await gitIn(dir, ['commit-tree', oldTree.stdout.trim(), '-p', head, '-m', message], ident);
+    const made = await gitIn(dir, ['commit-tree', tree, '-p', head, '-m', message], ident);
     if (made.code !== 0 || !HEX40.test(made.stdout.trim())) throw new HistoryError(500, 'The restore commit could not be made.', 'internal');
     const created = made.stdout.trim();
     try {
       const home = await CodeHome.open(pool,creatorId,projectId,repositoryId);
-      const review = await home.stage({dir,...remote,branch:branchRef.slice(11),base:head,head:created,restore:commit});
+      const review = await home.stage({dir,...remote,branch:branchRef.slice(11),base:head,head:created,restore:commit,restorePath:typeof file==='string'?file:undefined});
       if (review) return { review, created, summary };
     } catch(err) {
       const problem=homeError(err);
@@ -201,9 +234,9 @@ export async function restoreVersion(pool: pg.Pool, creatorId: string, projectId
     action: 'repository.restored',
     subject_type: 'repository',
     subject_id: repositoryId,
-    payload: { repository: t.full_name, branch: branchRef.replace(/^refs\/heads\//, ''), restored_commit: commit, previous_head: head, new_head: result.created }
+    payload: { repository: t.full_name, branch: branchRef.replace(/^refs\/heads\//, ''), restored_commit: commit, path:file, previous_head: head, new_head: result.created }
   });
-  return { restored: { commit, summary: result.summary }, previous_head: head, head: result.created };
+  return { restored: { commit, path:file, summary: result.summary }, previous_head: head, head: result.created };
 }
 
 // --- routes ---------------------------------------------------------------------------------------------------------------

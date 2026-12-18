@@ -3,6 +3,7 @@ import { FolderPlus, X, Loader2, GitBranch, Check, Sparkles } from 'lucide-react
 import { fetchGitHubRepositories, GitHubRepository, GitHubStatus } from '../utils/api';
 
 interface ClaimProjectModalProps {
+  onProtectFiles?: () => void;
   isOpen: boolean;
   onClose: () => void;
   onClaimProject: (data: { name: string; purpose: string; repositoryFullName?: string }) => Promise<void>;
@@ -11,6 +12,7 @@ interface ClaimProjectModalProps {
 }
 
 export const ClaimProjectModal: React.FC<ClaimProjectModalProps> = ({
+  onProtectFiles,
   isOpen,
   onClose,
   onClaimProject,
@@ -112,6 +114,10 @@ export const ClaimProjectModal: React.FC<ClaimProjectModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-5 text-sm text-zinc-300 flex-1">
+          {onProtectFiles && <button type="button" onClick={onProtectFiles} className="w-full text-left bg-teal-950/40 border border-teal-800 rounded-xl p-4">
+            <strong className="text-teal-200">Protect files & folders instead</strong>
+            <span className="block text-xs mt-1">Create a private encrypted copy on your computer without a repository. Unsaved project details will be cleared.</span>
+          </button>}
           {github?.connected && (
             <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-3.5 space-y-2.5">
               <div className="flex items-center justify-between">
