@@ -1,3 +1,4 @@
+import { CodeHome, HomeError, homeError, type Binding } from './codeHome';
 import express from 'express';
 import type pg from 'pg';
 import { getDbPool, insertEvent } from './db';
@@ -20,8 +21,8 @@ import { realMirrorPath, refreshRealMirror } from './gateway/realMirror';
  *   carried out by the gateway with the repository host's credentials       ->  completed | failed
  *
  * It is a fast-forward and nothing else: the default branch must still be where the session started, and everything that lands must be a commit the
- * gateway made for this session (so every line has an attribution). If the default branch has moved on, the promotion fails closed; there is no merging
- * in this platform.
+ * gateway made for this session (so every line has an attribution). If the default branch has moved on, the promotion fails closed; a protected branch gets a review instead of a direct push.
+ * The session stays approved until the owner finishes that review and GitHub confirms the exact files.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -231,7 +232,7 @@ async function failPromotion(pool: pg.Pool, p: any, code: string, message: strin
 async function executePromotion(pool: pg.Pool, id: string) {
   const p = (
     await pool.query(
-      `SELECT pr.*, s.status AS session_status, r.full_name, gi.installation_id, r.provider
+      `SELECT pr.*, s.status AS session_status, pj.creator_id, r.full_name, gi.installation_id, r.provider
          FROM promotion_request pr JOIN work_session s ON s.id = pr.work_session_id JOIN repository r ON r.id = pr.repository_id
          JOIN project pj ON pj.id = pr.project_id LEFT JOIN github_installation gi ON gi.creator_id = pj.creator_id
         WHERE pr.id = $1`,
@@ -263,7 +264,7 @@ async function executePromotion(pool: pg.Pool, id: string) {
   if (mirror.defaultRef !== branchRef) return failPromotion(pool, p, 'default_branch_changed', 'The repository\'s default branch is no longer the one this session was started from.');
   const tip = mirror.defaultTip;
 
-  type Outcome = { fail: [string, string] } | { already: boolean; tip: string };
+  type Outcome = { review: Binding } | { fail: [string, string] } | { already: boolean; tip: string };
   const outcome: Outcome = await withMirrorLock(dir, async (): Promise<Outcome> => {
     const g = async (args: string[]) => git(['--git-dir', dir, ...args], { env: gitEnv() });
     if ((await g(['cat-file', '-e', `${p.commit_hash}^{commit}`])).code !== 0) return { fail: ['commit_missing', 'The gateway no longer holds that commit.'] };
@@ -276,6 +277,14 @@ async function executePromotion(pool: pg.Pool, id: string) {
     const landing = (await g(['rev-list', `${tip}..${p.commit_hash}`])).stdout.split('\n').filter(Boolean);
     const mine = new Set((await pool.query(`SELECT real_sha FROM session_commit WHERE work_session_id = $1 AND real_sha = ANY($2::text[])`, [p.work_session_id, landing])).rows.map((r) => r.real_sha));
     if (landing.length === 0 || landing.some((c) => !mine.has(c))) return { fail: ['not_session_commits', 'Some of the commits that would land were not made by the gateway for this session.'] };
+    try {
+      const home = await CodeHome.open(pool, p.creator_id, p.project_id, p.repository_id);
+      const review = await home.stage({dir, ...remote, branch:p.target_branch, base:tip, head:p.commit_hash, promotion:p.id});
+      if (review) return { review };
+    } catch (err) {
+      const problem=homeError(err);
+      return { fail:[problem.code==='head_moved'?'default_branch_moved':problem.code,problem.message] };
+    }
     const push = await git(
       ['--git-dir', dir, '-c', `http.extraHeader=${remote.authHeader}`, '-c', 'credential.helper=', 'push', '--porcelain', '--atomic', '--no-verify', `--force-with-lease=${branchRef}:${tip}`, remote.url, `${p.commit_hash}:${branchRef}`],
       { env: gitEnv() }
@@ -285,6 +294,31 @@ async function executePromotion(pool: pg.Pool, id: string) {
   });
   if ('fail' in outcome) return failPromotion(pool, p, outcome.fail[0], outcome.fail[1]);
 
+  if ('review' in outcome) return { ...promotionView(p), review: outcome.review };
+  return completePromotion(pool,p,evaluation,outcome);
+}
+
+export async function validateReview(pool: pg.Pool, owner:string, project:string, repo:string, link:Binding) {
+  const p = await loadPromotion(pool, owner, project, link.promotion!, false);
+  if (p.sponsor_id!==owner || p.repository_id!==repo || p.status!=='approved' || p.commit_hash!==link.head ||
+      !['active','awaiting_evidence'].includes(p.session_status)) throw new HomeError('This work no longer has an active approval.');
+  const evaluation = await evaluateEvidence(pool, p.work_session_id, link.head);
+  if (!evaluation.ready || (await openHolds(pool,p.work_session_id)).length)
+    throw new HomeError('Resolve the session holds and refresh the required evidence before merging.');
+  return (commit:string) => completePromotion(pool,p,evaluation,{tip:link.base,already:false,merge:commit});
+}
+
+export async function declineReview(pool:pg.Pool, owner:string, project:string, repo:string, link:Binding) {
+  const p = await loadPromotion(pool,owner,project,link.promotion!,false);
+  if (p.repository_id!==repo || p.commit_hash!==link.head) throw new HomeError('This work belongs to a different review.');
+  await inTransaction(pool,async c=>{
+    const changed = await c.query("UPDATE promotion_request SET status='failed',failure_code='review_declined' WHERE id=$1 AND status='approved'",[p.id]);
+    if(changed.rowCount) await insertEvent({project_id:project,actor_type:'creator',actor_id:owner,action:'promotion.failed',subject_type:'work_session',subject_id:p.work_session_id,payload:{promotion_id:p.id,code:'review_declined',number:link.number}},c);
+  });
+}
+
+async function completePromotion(pool:pg.Pool,p:any,evaluation:Evaluation,outcome:{tip:string;already:boolean;merge?:string}){
+  const id=p.id;
   const done = await inTransaction(pool, async (c) => {
     const row = (
       await c.query(
@@ -308,7 +342,7 @@ async function executePromotion(pool: pg.Pool, id: string) {
         action: 'promotion.completed',
         subject_type: 'work_session',
         subject_id: p.work_session_id,
-        payload: { promotion_id: id, commit: p.commit_hash, target_branch: p.target_branch, previous_tip: outcome.tip, already_in_place: outcome.already, approved_by: p.approved_by }
+        payload: { promotion_id: id, commit: p.commit_hash, target_branch: p.target_branch, previous_tip: outcome.tip, already_in_place: outcome.already, merge_commit: outcome.merge, approved_by: p.approved_by }
       },
       c
     );
@@ -421,6 +455,7 @@ promotionDecisionRouter.get('/', async (req, res) => {
 });
 
 promotionDecisionRouter.post('/:pid/approve', async (req, res) => {
+  if (creatorOf(res).role !== 'owner') return res.status(403).json({error:'Only the owner can approve work.'});
   const pool = db(res);
   if (!pool) return;
   try {

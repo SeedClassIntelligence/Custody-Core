@@ -1,3 +1,4 @@
+import { CodeHome, homeError } from './codeHome';
 import express from 'express';
 import type pg from 'pg';
 import { getDbPool, insertEvent } from './db';
@@ -173,6 +174,14 @@ export async function restoreVersion(pool: pg.Pool, creatorId: string, projectId
     const made = await gitIn(dir, ['commit-tree', oldTree.stdout.trim(), '-p', head, '-m', message], ident);
     if (made.code !== 0 || !HEX40.test(made.stdout.trim())) throw new HistoryError(500, 'The restore commit could not be made.', 'internal');
     const created = made.stdout.trim();
+    try {
+      const home = await CodeHome.open(pool,creatorId,projectId,repositoryId);
+      const review = await home.stage({dir,...remote,branch:branchRef.slice(11),base:head,head:created,restore:commit});
+      if (review) return { review, created, summary };
+    } catch(err) {
+      const problem=homeError(err);
+      throw new HistoryError(problem.status,problem.message,problem.code);
+    }
     // An ordinary fast-forward; the lease makes it fail, not overwrite, if anyone moved the branch since we looked.
     const push = await git(
       ['--git-dir', dir, '-c', `http.extraHeader=${remote.authHeader}`, '-c', 'credential.helper=', 'push', '--porcelain', '--atomic', '--no-verify', `--force-with-lease=${branchRef}:${head}`, remote.url, `${created}:${branchRef}`],
@@ -184,6 +193,7 @@ export async function restoreVersion(pool: pg.Pool, creatorId: string, projectId
     return { created, summary };
   });
 
+  if (result.review) return { review:result.review, previous_head:head, head, restored:null };
   await insertEvent({
     project_id: projectId,
     actor_type: 'creator',
@@ -233,6 +243,7 @@ historyRouter.get('/:rid/history/:commit', async (req, res) => {
 });
 
 historyRouter.post('/:rid/restore', async (req, res) => {
+  if (creatorOf(res).role !== 'owner') return res.status(403).json({error:'Only the owner can restore a version.'});
   const pool = getDbPool();
   if (!pool) return res.status(503).json({ error: 'Database not connected.' });
   try {

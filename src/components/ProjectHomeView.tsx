@@ -1,3 +1,4 @@
+import { CodeHomePanel } from './CodeHomePanel';
 import React, { useState, useEffect } from 'react';
 import { FolderLock, DoorOpen, Plus, ArrowRight, AlertCircle, Database, Loader2 } from 'lucide-react';
 import { Project, CustodyEvent } from '../types/custody';
@@ -22,6 +23,7 @@ interface ProjectHomeViewProps {
   onCheckLock: (repositoryId: string) => Promise<void>;
   onSelectDoor: (doorId: string) => void;
   /** The owner or a workspace admin: the only ones who may change the strict protocol. */
+  codeHomeOwner?: boolean;
   canChangeProtocol?: boolean;
 }
 
@@ -36,10 +38,10 @@ const LockLine: React.FC<{ repo: Project['repositories'][number]; canCheck: bool
         <span className="flex items-center gap-2">
           {repo.locked_at ? (
             <span className="text-emerald-400" title={`Checked ${repo.lock_checked_at ? new Date(repo.lock_checked_at).toLocaleString() : ''}`}>
-              locked
+              history lock on
             </span>
           ) : (
-            <span className="text-amber-400">not locked</span>
+            <span className="text-amber-400">history lock off</span>
           )}
           {canCheck && (
             <button
@@ -292,6 +294,7 @@ export const ProjectHomeView: React.FC<ProjectHomeViewProps> = ({
   onAddRepositories,
   onCheckLock,
   onSelectDoor,
+  codeHomeOwner = false,
   canChangeProtocol = false
 }) => {
   if (!project) {
@@ -336,22 +339,23 @@ export const ProjectHomeView: React.FC<ProjectHomeViewProps> = ({
         </div>
       </div>
 
+      {codeHomeOwner && github?.connected && <CodeHomePanel key={project.id} project={project}/>}
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 space-y-2">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
             <FolderLock className="w-3.5 h-3.5 text-indigo-400" />
-            Code Home
+            {github?.connected ? "GitHub connection" : "Code Home"}
           </h3>
           {github?.connected ? (
             <p className="text-xs text-zinc-400">
               GitHub connected: <span className="text-zinc-200">{github.account_login}</span>. Developers reach these repositories only through
-              Custody Core's gateway. Locked means: on GitHub, nobody but Custody Core can delete or force-push the default branch, and
-              forking is off where GitHub allows it.
+              Custody Core's gateway. The history lock guards against deletion and forced rewrites. Check Code Home separately for required reviews and tests.
             </p>
           ) : github && !github.configured ? (
             <>
               <NotConnected />
-              <p className="text-xs text-zinc-400">The GitHub App is not set up on this server (see docs/GITHUB_APP_SETUP.md).</p>
+              <p className="text-xs text-zinc-400">Protection status unknown. The server needs the GitHub App connected before Code Home can check rules, review changes or restore work.</p>
             </>
           ) : (
             <>

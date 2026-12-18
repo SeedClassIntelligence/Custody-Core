@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -13,7 +14,7 @@ import { startGitHubStandIn, StandIn } from './support/githubStandIn';
 describe('GitHub App check', () => {
   let standIn: StandIn;
   const saved = { ...process.env };
-  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const ORG = `org${Date.now()}`;
 
   beforeAll(async () => {
@@ -45,6 +46,8 @@ describe('GitHub App check', () => {
     expect(text(f)).toContain('The App exists and accepts its key: "Custody Core (test)"');
     expect(text(f)).toContain('asks for the permissions Custody Core needs');
     expect(text(f)).toContain(`${ORG} (installation ${id}) works: a token can be made and it can see 2 repositories`);
+    expect(text(f)).toContain('Code Home cannot manage protected reviews yet');
+    expect(text(f)).toContain('pull_requests write');
     expect(text(f)).toContain('Not checkable from here'); // the callback URL and the client secret are listed as things to look at
   });
 
@@ -123,7 +126,7 @@ describe('GitHub App check', () => {
     // asynchronous on purpose: the stand-in GitHub runs in this process, so a blocking call would stop it from answering
     const run = (env: Record<string, string>) =>
       new Promise<{ status: number; stdout: string; stderr: string }>((resolve) => {
-        const child = spawn(path.join(root, 'node_modules', '.bin', 'tsx'), ['scripts/check-github-app.ts'], { cwd: root, env: { ...process.env, ...standIn.env, ...env } });
+        const child = spawn(process.execPath, ['--import','tsx','scripts/check-github-app.ts'], { cwd: root, env: { ...process.env, ...standIn.env, ...env } });
         let stdout = '';
         let stderr = '';
         child.stdout.on('data', (c) => (stdout += c));

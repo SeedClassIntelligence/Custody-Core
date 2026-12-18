@@ -31,12 +31,14 @@ const STATUS_TEXT: Record<string, string> = {
 };
 const PROMOTION_STATUS_TEXT: Record<string, string> = {
   pending: 'Waiting for your approval',
-  approved: 'Approved, moving the branch',
+  approved: 'Approved · check Code Home',
   completed: 'Done: the default branch moved',
   rejected: 'Rejected',
   failed: 'Did not happen'
 };
 const FAILURE_TEXT: Record<string, string> = {
+  review_declined: 'The owner closed this review without merging.',
+  review_unavailable: 'Check Code Home for changed rules or missing GitHub permissions.',
   session_not_running: 'The session is no longer running.',
   evidence_not_ready: 'The evidence was no longer ready when the branch was about to move.',
   provider_unavailable: 'The repository host could not be reached or refused access.',
@@ -285,6 +287,7 @@ const PromotionPanel: React.FC<{ projectId: string; session: WorkSession; items:
             </span>
             <StatusBadge status={p.status} texts={PROMOTION_STATUS_TEXT} />
           </div>
+          {p.status === 'approved' && <p className="text-sky-300">For protected work, finish the review in Code Home after tests pass. Approval alone does not confirm delivery.</p>}
           {p.status === 'failed' && <div className="text-rose-300">{FAILURE_TEXT[p.failure_code ?? ''] ?? p.failure_code ?? 'It failed.'}</div>}
           {p.status === 'rejected' && p.rejected_reason && <div className="text-zinc-400">Reason: {p.rejected_reason}</div>}
           {p.status === 'completed' && <div className="text-zinc-500">Previous tip {short(p.previous_tip)}. Moved {when(p.completed_at)}.</div>}
@@ -294,7 +297,7 @@ const PromotionPanel: React.FC<{ projectId: string; session: WorkSession; items:
                 <div className="space-y-2">
                   <div className="flex items-start gap-1.5 text-amber-300" role="alert">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" />
-                    <span>Approving moves the repository's default branch to this commit, on GitHub, straight away. Only you can do this, and it cannot be undone from here.</span>
+                    <span>On protected repositories, approval opens a proposal in Code Home → Review changes. Otherwise it moves the repository's default branch immediately.</span>
                   </div>
                   <div className="flex gap-2">
                     <button disabled={busy} className="bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white font-semibold px-3 py-1.5 rounded" onClick={async () => (await run(() => approvePromotion(projectId, p.id))) && (setConfirmId(null), onChanged())}>

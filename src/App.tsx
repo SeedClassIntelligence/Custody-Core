@@ -370,6 +370,7 @@ function Workspace({ auth }: { auth: AuthInfo }) {
             onConnectGitHub={connectGitHub}
             onAddRepositories={handleAddRepositories}
             onCheckLock={handleCheckLock}
+            codeHomeOwner={myAccess.role === 'owner'}
             canChangeProtocol={!myAccess.role || myAccess.role === 'owner' || myAccess.role === 'admin'}
             onSelectDoor={(id) => {
               setSelectedDoorId(id);
