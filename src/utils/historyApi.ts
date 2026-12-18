@@ -52,9 +52,9 @@ export async function fetchVersion(projectId: string, repositoryId: string, comm
 }
 
 /** `expectedHead` is the current version the page was showing: if the project has moved on since, the server refuses and nothing changes. */
-export async function restoreVersion(projectId: string, repositoryId: string, commit: string, expectedHead: string): Promise<{ review?: {number:number}; restored: { commit: string; summary: string } | null; previous_head: string; head: string }> {
+export async function restoreVersion(projectId: string, repositoryId: string, commit: string, expectedHead: string, path?: string): Promise<{ review?: {number:number}; restored: { commit: string; summary: string } | null; previous_head: string; head: string }> {
   return jsonOrThrow(
-    await authFetch(`${base(projectId, repositoryId)}/restore`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ commit, expected_head: expectedHead }) }),
+    await authFetch(`${base(projectId, repositoryId)}/restore`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ commit, expected_head: expectedHead, path }) }),
     'Restoring the version'
   );
 }

@@ -18,7 +18,7 @@ import { MAX_CREDENTIALS_PER_SESSION, discardSessionFiles, newSessionToken, revo
 /**
  * Provisioning: what turns an APPROVED automated session into one that can actually work (docs/integration/PHASE5_DESIGN.md, 4.4).
  *
- *   POST /api/v2/work-sessions/:id/credential   (scope repositories:push-session; only the principal that requested the session)
+ *   POST /api/v2/work-sessions/:id/credential   (scope repositories:push-session or, for reads, repositories:read-session; only the principal that requested the session)
  *     approved  -> provisioning -> active : fetch the real repository, check the base commit, build the filtered view, issue ONE credential
  *     active                              : a replacement credential (the old one stops working at once)
  *   GET  /api/v2/work-sessions/:id/commits      (scope work-sessions:read) which real commit each pushed commit became
@@ -108,8 +108,14 @@ function gitVersion(): string {
 export async function provisionSession(pool: pg.Pool, principal: AuthenticatedPrincipal, sessionId: string, baseUrl: string): Promise<Provisioned> {
   // 1. Decide, and claim the session so only one provisioning runs for it.
   const claim = await inTransaction(pool, async (c) => {
+    const actor = (await c.query(`SELECT allowed_scopes FROM service_principal WHERE id=$1 AND status='active'
+      AND (expires_at IS NULL OR expires_at>now()) FOR SHARE`,[principal.id])).rows[0];
+    if (!actor) throw new ProvisionError(403,'The agent is unavailable.','forbidden');
     const s = (await c.query<SessionRow>(`${SELECT_FOR_PROVISIONING} FOR UPDATE OF s`, paramsFor(principal, sessionId))).rows[0];
     if (!s) throw new ProvisionError(404, 'No such work session.', 'not_found');
+    if (!actor.allowed_scopes.includes('repositories:push-session') &&
+        !(s.repository_access==='read' && actor.allowed_scopes.includes('repositories:read-session')))
+      throw new ProvisionError(403,'This credential cannot open a writable session.','forbidden');
     if (new Date(s.expires_at).getTime() <= Date.now()) throw new ProvisionError(409, 'This session has expired.', 'expired');
     if (s.status === 'approved') {
       await c.query(`UPDATE work_session SET status = 'provisioning', provisioning_started_at = now() WHERE id = $1`, [s.id]);
@@ -326,7 +332,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Mounted at /api/v2/work-sessions after workSessionsV2Router. */
 export const sessionProvisioningRouter = express.Router();
 
-sessionProvisioningRouter.post('/:id/credential', requireScope('repositories:push-session'), async (req, res) => {
+sessionProvisioningRouter.post('/:id/credential', (req,res,next) => {
+  if (principalOf(res).scopes.includes('repositories:read-session')) return next();
+  return requireScope('repositories:push-session')(req,res,next);
+}, async (req, res) => {
   const pool = getDbPool();
   if (!pool) return res.status(503).json({ error: 'Database not connected.' });
   if (!UUID.test(req.params.id)) return res.status(404).json({ error: 'No such work session.' });

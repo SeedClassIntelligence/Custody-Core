@@ -154,7 +154,7 @@ const Wizard: React.FC<{ project: Project; owner?: boolean; existing: Agent[]; o
                 <span className="text-xs text-zinc-400">A name you will recognise</span>
                 <input value={name} maxLength={100} onChange={(e) => (setName(e.target.value), setNameEdited(true))} className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100" />
               </label>
-              <p className="text-xs text-zinc-500">It will only ever see and work on <strong>{project.name}</strong>. You can pause or disconnect it at any time.</p>
+              <p className="text-xs text-zinc-500">It will only ever see and work on <strong>{project.name}</strong>. Pausing or disconnecting ends its open sessions. Resuming requires fresh approval.</p>
               {error && <div className="text-xs text-rose-300 bg-rose-950/40 border border-rose-800 rounded-lg p-3" role="alert">{error}</div>}
               <div className="flex justify-end gap-2">
                 <button type="button" onClick={() => onClose(false)} className="text-zinc-300 text-xs px-4 py-2.5">

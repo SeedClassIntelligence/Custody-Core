@@ -257,7 +257,14 @@ export async function getDoorCredential(doorId: string): Promise<{ credential: {
 
 // --- Backup snapshots -----------------------------------------------------------------------------------------
 
+export async function checkRecoveryPoint(projectId:string,id:string) {
+  return jsonOrThrow(await authFetch(`/api/v1/projects/${projectId}/snapshots/${id}/verify`,{method:'POST'}),'Checking this backup');
+}
+
 export interface Snapshot {
+  primary_state?: string | null;
+  owner_state?: string | null;
+  checked_at?: string | null;
   id: string;
   door_id: string | null;
   trigger: string;
@@ -280,7 +287,7 @@ export async function downloadSnapshot(projectId: string, s: Snapshot, opts: { l
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${s.full_name.replace('/', '__')}-${s.created_at.slice(0, 10)}.bundle${opts.locked ? '.locked' : ''}`;
+  a.download = `${s.full_name.replace('/', '__')}-${s.created_at.slice(0, 10)}-${s.id.slice(0,8)}.bundle${opts.locked ? '.locked' : ''}`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }

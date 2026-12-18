@@ -31,13 +31,14 @@ The restore commit is authored in the owner's name with a placeholder address (n
 
 - `GET /api/v1/projects/:id/repositories/:rid/history?limit=&skip=` → `{ repository, branch, head, versions[], has_more, in_flight }`
 - `GET /api/v1/projects/:id/repositories/:rid/history/:commit` → `{ commit, message, files[], total_files }`
-- `POST /api/v1/projects/:id/repositories/:rid/restore` `{ commit, expected_head }` → `{ restored, previous_head, head }`; errors 400 `invalid`, 404, 409 `head_moved` / `already_this_version` / `push_refused`, 422 `not_a_version`, 502/503 `provider_unavailable`.
+- `POST /api/v1/projects/:id/repositories/:rid/restore` `{ commit, expected_head, path? }` → `{ restored, previous_head, head }`; errors 400 `invalid`, 404, 409 `head_moved` / `already_this_version` / `push_refused`, 422 `not_a_version`, 502/503 `provider_unavailable`.
 
 ## Limits
 
 - Restoring changes files only. It does not touch other branches, tags, issues, or the settings of the repository.
-- It restores the whole project at once, not single files.
+- Open an older version and choose **Restore only this file**, or choose **Restore this version** and tick **Restore just one file** to enter its path. Only regular files are supported. A conflict that would change another file blocks the restore.
+- In **Files and folders**, open a verified encrypted copy and choose **Save this file** to recover one item without unpacking the entire folder.
 - A repository whose history was rewritten on GitHub shows the history as GitHub now has it.
-- Not yet: choosing a branch other than the default, and an automatic "restore point" before risky operations.
+- History uses the default branch. Custody saves a verified restore point before applying a restore, promoting approved code, merging in Code Home or removing a branch. See [Recovery](RECOVERY.md).
 
 Tests: `tests/history.test.ts` (against a local stand-in for GitHub holding a real git repository) and `tests/history_screens.test.tsx` (the screens, driven like a person).

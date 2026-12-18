@@ -16,6 +16,8 @@ import {
 
 // Components
 import { Header } from './components/Header';
+import { FileCustody } from './components/FileCustody';
+import './components/fileCustody.css';
 import { ProjectHomeView } from './components/ProjectHomeView';
 import { DoorDetailsView } from './components/DoorDetailsView';
 import { DeveloperDoorsView } from './components/DeveloperDoorsView';
@@ -105,6 +107,13 @@ function Workspace({ auth }: { auth: AuthInfo }) {
   // Modals state
   const [isSetupOpen, setIsSetupOpen] = useState(false);
   const [isClaimOpen, setIsClaimOpen] = useState(false);
+  const [localFiles, setLocalFiles] = useState(false);
+  const openFiles = myAccess.role === 'owner' ? () => {
+    setIsClaimOpen(false);
+    setClaimRepoInitial(null);
+    setCurrentTab('library');
+    setLocalFiles(true);
+  } : undefined;
   const [claimRepoInitial, setClaimRepoInitial] = useState<string | null>(null);
   const [isOpenDoorOpen, setIsOpenDoorOpen] = useState(false);
   const [isShareOpen, setIsShareOpen] = useState(false);
@@ -412,8 +421,12 @@ function Workspace({ auth }: { auth: AuthInfo }) {
           />
         )}
 
+        {currentTab === 'library' && localFiles && openFiles && <div className="dc">
+          <FileCustody local={false} onClose={()=>setLocalFiles(false)}/>
+        </div>}
         {currentTab === 'library' && (
           <LibraryView
+            onProtectFiles={openFiles}
             projects={state.projects}
             activeProjectId={state.activeProjectId}
             onOpen={(id) => {
@@ -479,6 +492,7 @@ function Workspace({ auth }: { auth: AuthInfo }) {
       <WelcomeSetupModal isOpen={isSetupOpen} onClose={() => setIsSetupOpen(false)} githubConnected={!!github?.connected} />
 
       <ClaimProjectModal
+        onProtectFiles={openFiles}
         isOpen={isClaimOpen}
         onClose={() => {
           setIsClaimOpen(false);

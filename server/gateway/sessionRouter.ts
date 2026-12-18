@@ -126,6 +126,11 @@ async function lookup(res: express.Response, token: string, sessionId: string, f
             r.full_name, r.provider, gi.installation_id, now() AS now
        FROM session_credential sc
        JOIN work_session s ON s.id = sc.work_session_id
+       JOIN service_principal sp ON sp.id=s.requested_by_principal_id AND sp.status='active'
+         AND (sp.expires_at IS NULL OR sp.expires_at > statement_timestamp())
+         AND (sp.allowed_project_ids IS NULL OR s.project_id=ANY(sp.allowed_project_ids))
+         AND ('repositories:push-session'=ANY(sp.allowed_scopes) OR
+              (s.repository_access='read' AND 'repositories:read-session'=ANY(sp.allowed_scopes)))
        JOIN repository r ON r.id = s.repository_id
        JOIN project p ON p.id = s.project_id
        LEFT JOIN github_installation gi ON gi.creator_id = p.creator_id
@@ -394,6 +399,9 @@ sessionGatewayRouter.use(async (req, res) => {
     // One push at a time per session, and per real repository (the real mirror is written by the hook). Always in this order.
     await withMirrorLock(viewDir, () =>
       withMirrorLock(real, async () => {
+        // A queued push must still be authorized when it acquires both locks.
+        const again = await lookup(res,token,sessionId,a.fullName);
+        if (!again.ok) { deny(res,again.status,again.message); return; }
         // What was already replayed, so the hook starts from there; written fresh for every push.
         const rows = (await db.query('SELECT view_sha, real_sha FROM session_commit WHERE work_session_id = $1', [sessionId])).rows;
         fs.writeFileSync(mapFile, JSON.stringify(Object.fromEntries(rows.map((r) => [r.view_sha, r.real_sha]))));

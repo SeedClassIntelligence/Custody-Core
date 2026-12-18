@@ -104,8 +104,8 @@ function alternates(): string {
   const out: string[] = [];
   const quarantine = env.GIT_OBJECT_DIRECTORY ?? path.join(path.resolve(env.GIT_DIR ?? '.'), 'objects');
   out.push(path.resolve(quarantine));
-  for (const a of (env.GIT_ALTERNATE_OBJECT_DIRECTORIES ?? '').split(':').filter(Boolean)) out.push(path.resolve(a));
-  return out.join(':');
+  for (const a of (env.GIT_ALTERNATE_OBJECT_DIRECTORIES ?? '').split(path.delimiter).filter(Boolean)) out.push(path.resolve(a));
+  return out.join(path.delimiter);
 }
 
 function cleanBase(extra: Record<string, string> = {}): Record<string, string> {

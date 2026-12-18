@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import fs from 'node:fs';
+import { startScheduler } from '../server/scheduler';
+import { saveRestorePoint } from '../server/recovery';
+import { decryptFile } from '../server/vault';
+import { checkSnapshot, snapshotFile } from '../server/snapshots';
+import { verifyDueBackups } from '../server/recovery';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -58,7 +63,7 @@ describe('Versions and restore', () => {
     await assertPoolTargetsTestDb(admin);
     expect((await runMigrations()).success).toBe(true);
     standIn = await startGitHubStandIn();
-    Object.assign(process.env, standIn.env, { GATEWAY_DATA_DIR: path.join(work, 'gateway'), APP_URL: '' });
+    Object.assign(process.env, standIn.env, { BACKUP_DIR:path.join(work,'backups'), GATEWAY_DATA_DIR: path.join(work, 'gateway'), APP_URL: '' });
     forgetInstallationTokens();
     standIn.addInstallation(INSTALLATION, ORG, [APP]);
     standIn.createRepo(APP);
@@ -206,5 +211,101 @@ describe('Versions and restore', () => {
     expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
     expect(['head_moved', 'push_refused']).toContain(results.find((r) => r.status === 409)!.body.code);
     expect(out1(['rev-list', '--count', `${head}..main`], upstream())).toBe('1');
+  });
+
+  it('recovers just one file, verifies an owner copy, repairs loss and clones offline',async()=>{
+    const head=upstreamMain();
+    const before=out1(['show',head+':index.html'],upstream());
+    const commit=before.includes('OOPS')?v[0]:v[2];
+    const req={commit,expected_head:head,path:'index.html'};
+    for(const name of ['../index.html','', '/index.html','a\\b','no-such-file','*.html']) {
+      expect([400,422]).toContain((await restore({...req,path:name})).status);
+    }
+    expect((await restore(req,other)).status).toBe(404);
+    expect(upstreamMain()).toBe(head);
+    const root=path.join(work,'owner');
+    process.env.OWNER_BACKUP_DIR=root;
+    process.env.OWNER_BACKUP_CREATOR_ID=other.id;
+    const response=await restore(req);
+    expect(response.status,JSON.stringify(response.body)).toBe(200);
+    const after=upstreamMain();
+    expect(out1(['diff','--name-only',head,after],upstream())).toBe('index.html');
+    const value=out1(['show',after+':index.html'],upstream());
+    expect(value).toBe(out1(['show',commit+':index.html'],upstream()));
+    const snap=(await db.query("SELECT * FROM mirror_snapshot WHERE repository_id=$1 AND trigger='before_restore' ORDER BY created_at DESC LIMIT 1",[repoId])).rows[0];
+    expect(snap.commit_sha).toBe(head);
+    const file=snapshotFile(snap.storage_uri)!;
+    const copy=path.join(root,snap.id+'.bundle.locked');
+    const health=async()=> (await db.query('SELECT * FROM backup_health WHERE snapshot_id=$1',[snap.id])).rows[0];
+    await verifyDueBackups(db,snap.id);
+    expect((await health()).owner_state).toBe('unconfigured');
+    process.env.OWNER_BACKUP_CREATOR_ID=creator.id;
+    await verifyDueBackups(db,snap.id);
+    expect((await health()).owner_state).toBe('unavailable');
+    expect(fs.existsSync(root)).toBe(false);
+    fs.mkdirSync(root);
+    await db.query("UPDATE backup_health SET next_check=now() WHERE snapshot_id=$1",[snap.id]);
+    while(await verifyDueBackups(db)) { /* drain due batches */ }
+    expect(await health()).toMatchObject({primary_state:'verified',owner_state:'verified'});
+    expect(fs.existsSync(copy)).toBe(true);
+    fs.unlinkSync(file);
+    const bundle=path.join(work,'offline.bundle');
+    expect((await decryptFile(copy,bundle)).sha256).toBe(snap.sha256);
+    const offline=path.join(work,'offline');
+    out1(['clone','--quiet',bundle,offline]);
+    expect(out1(['rev-parse','HEAD'],offline)).toBe(head);
+    expect(out1(['show','HEAD:index.html'],offline)).toBe(before);
+    await verifyDueBackups(db,snap.id);
+    expect((await health()).primary_state).toBe('repaired');
+    expect((await checkSnapshot(snap)).ok).toBe(true);
+    fs.writeFileSync(file,'corrupted');
+    const checked=await h.api(creator,'POST','/projects/'+projectId+'/snapshots/'+snap.id+'/verify',{});
+    expect(checked.status,JSON.stringify(checked.body)).toBe(200);
+    const list=await h.api(creator,'GET','/projects/'+projectId+'/snapshots');
+    expect(list.body.snapshots[0]).toMatchObject({primary_state:'repaired',owner_state:'verified'});
+    fs.writeFileSync(copy,'damaged');
+    await verifyDueBackups(db,snap.id);
+    expect(await health()).toMatchObject({owner_state:'damaged',primary_state:'verified'});
+    expect(fs.readFileSync(copy,'utf8')).toBe('damaged');
+    expect((await verifyServerProjectEvents(projectId)).isValid).toBe(true);
+    console.info('Single-file recovery proof',JSON.stringify({head,after,before,value,changed:'index.html',offlineHead:head,sha256:snap.sha256}));
+  });
+
+  it('checks a pending restore point at scheduler startup and delivers the right downloads only to its owner',async()=>{
+    const sha=upstreamMain();
+    const id=await saveRestorePoint(db,{project_id:projectId,repository_id:repoId,creator_id:creator.id,full_name:APP},upstream(),sha,'before_restore');
+    const {firstRun,stop}=startScheduler();
+    try {
+      await firstRun;
+      let state='';
+      for(let i=0;i<150 && !state;i++) {
+        state=(await db.query('SELECT primary_state FROM backup_health WHERE snapshot_id=$1',[id])).rows[0]?.primary_state;
+        if(!state) await new Promise(resolve=>setTimeout(resolve,100));
+      }
+      expect(state).toBe('verified');
+    } finally {stop();}
+    const url=h.base+'/api/v1/projects/'+projectId+'/snapshots/'+id+'/bundle';
+    const download=(who:any,locked=false)=>fetch(url+(locked?'?encrypted=1':''),{headers:{'x-test-creator':who.id}});
+    expect((await download(other,true)).status).toBe(404);
+    const locked=await download(creator,true);
+    expect(locked.status).toBe(200);
+    expect(Buffer.from(await locked.arrayBuffer()).subarray(0,8).toString()).toBe('CCVAULT1');
+    const plain=await download(creator);
+    expect(plain.status).toBe(200);
+    const bundle=path.join(work,'downloaded.bundle');
+    fs.writeFileSync(bundle,Buffer.from(await plain.arrayBuffer()));
+    expect(out1(['bundle','list-heads',bundle,'HEAD'],upstream())).toBe(sha+' HEAD');
+  });
+
+  it('blocks a restore if a verified safety copy cannot be made',async()=>{
+    const head=upstreamMain();
+    const old=process.env.BACKUP_DIR;
+    process.env.BACKUP_DIR=path.join(seed,'index.html');
+    try {
+      const req={commit:v.find(x=>out1(['rev-parse',x+'^{tree}'],upstream())!==out1(['rev-parse',head+'^{tree}'],upstream())),expected_head:head};
+      const result=await restore(req);
+      expect(result.body.code).toBe('backup_failed');
+      expect(upstreamMain()).toBe(head);
+    } finally { if(old) process.env.BACKUP_DIR=old; else delete process.env.BACKUP_DIR; }
   });
 });

@@ -4,6 +4,7 @@ import { githubRef, providerFor } from './repositoryProvider';
 import './githubProvider';
 import { afterDoorClosed, closeDoorInTransaction, onDoorClosed } from './doorLifecycle';
 import { applyLock } from './lockService';
+import { verifyDueBackups } from './recovery';
 import { backupDirIsDefault, takeDoorSnapshot } from './snapshots';
 import { expireOverdueSessions } from './workSessions';
 import { recoverStuckProvisioning } from './sessionProvisioning';
@@ -163,6 +164,7 @@ function startWebhookDeliveries(pool: pg.Pool) {
     });
 }
 
+let checkingBackups=false;
 async function tick(pool: pg.Pool) {
   try {
     await closeOverdueDoors(pool);
@@ -170,6 +172,11 @@ async function tick(pool: pg.Pool) {
     await recoverStuckProvisioning(pool);
     await takeDueSnapshots(pool);
     await checkDueLocks(pool);
+    if(!checkingBackups) {
+      checkingBackups=true;
+      void verifyDueBackups(pool).catch(err=>console.error('[scheduler] backup verification:',err.message))
+        .finally(()=>{ checkingBackups=false; });
+    }
     // Housekeeping, last and on its own: a failure here must never hold up closing doors or checking locks.
     startWebhookDeliveries(pool); // not awaited: a slow receiver must never hold up closing doors or checking locks
     await purgeUsedAssertions(pool).catch((err) => console.error('[scheduler] purging used assertions:', err?.message ?? err));

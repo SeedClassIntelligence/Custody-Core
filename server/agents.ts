@@ -27,7 +27,7 @@ export const AGENT_PRESETS = {
   },
   look_only: {
     label: 'Look only',
-    scopes: ['work-sessions:request', 'work-sessions:read', 'work-sessions:close-own', 'holds:raise']
+    scopes: ['work-sessions:request', 'work-sessions:read', 'work-sessions:close-own', 'repositories:read-session', 'holds:raise']
   }
 } as const;
 type Preset = keyof typeof AGENT_PRESETS;

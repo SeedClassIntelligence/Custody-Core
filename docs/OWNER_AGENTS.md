@@ -10,12 +10,14 @@ The **Agents** tab lists the assistants connected to a project and has one butto
 2. **Hand over.** Download the file (it holds the agent's private key) and give the assistant the pasted instructions (nothing secret in them).
 3. **Wait.** The screen shows when the agent first signs in, so you know it works.
 
-Afterwards each agent can be **paused** (and resumed) or **disconnected** (for good; connect a new one if you want it back). A list shows what each may do and when it was last seen.
+Afterwards each agent can be **paused** (and resumed) or **disconnected** (for good; connect a new one if you want it back). Pausing or disconnecting closes the agent's open sessions and revokes their Git credentials. Resuming requires a fresh request and approval. Existing local clones stay on the assistant's machine. This control cannot stop a process running outside Custody Core.
+
+Older Look only connections need to be connected again to receive read access. The upgrade never expands existing permissions.
 
 ## What happens underneath
 
 - The key pair is made **in your browser** (ES256). Only the public half is sent to Custody Core; the private half goes only into the downloaded file. Custody Core never has it and cannot show it again. A lost file means: disconnect, connect again.
-- The agent is a service principal for **this one project** with ordinary scopes: *Work on my code* is `work-sessions:request`, `work-sessions:read`, `work-sessions:close-own`, `repositories:push-session`; *Look only* is the same without push. Neither can approve a session, promote to the default branch, or manage anything, and those scopes can never be combined with these (the database refuses it).
+- The agent is a service principal for **this one project** with ordinary scopes: *Work on my code* is `work-sessions:request`, `work-sessions:read`, `work-sessions:close-own`, `repositories:push-session`; *Look only* uses `repositories:read-session` in place of `repositories:push-session`. Both presets also include `holds:raise`. Neither can approve a session, promote to the default branch, or manage anything, and those scopes can never be combined with these (the database refuses it).
 - Everything it does goes through the work-session flow: you approve each session, it sees only the files the session allows, its pushes are checked and attributed by the gateway, and the default branch moves only when you approve a promotion.
 - Registering, pausing, resuming and disconnecting are recorded on your account record as your own actions.
 - "Last seen" is set when the agent signs in (at most once a minute) and changes nothing about what it may do.

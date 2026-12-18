@@ -1,3 +1,5 @@
+import { discardSessionFiles, revokeSessionCredentials } from './sessionCredentials';
+import { insertEvent } from './db';
 import crypto from 'node:crypto';
 import { withActing } from './actingMember';
 import type pg from 'pg';
@@ -19,6 +21,7 @@ export const EXECUTION_SCOPES = [
   'work-sessions:close-own',
   'evidence:submit',
   'repositories:push-session',
+  'repositories:read-session',
   /** Deliver a signed commit-attribution statement. Permits nothing without an owner's grant naming project and authority (docs/contracts/). */
   'attestations:submit',
   /** Raise a hold on a session the principal requested: a question it may not answer for itself (docs/HOLDS.md). */
@@ -39,7 +42,7 @@ export const ALL_SCOPES: readonly string[] = [...EXECUTION_SCOPES, ...HIGH_CONSE
  * scope (separation of duties; also a database CHECK in migration 011). Reading and closing one's own sessions are
  * not in this list: an approver may read what it is asked to approve.
  */
-export const WORK_PRODUCING_SCOPES = ['work-sessions:request', 'evidence:submit', 'repositories:push-session', 'attestations:submit', 'holds:raise'] as const;
+export const WORK_PRODUCING_SCOPES = ['work-sessions:request', 'evidence:submit', 'repositories:push-session', 'repositories:read-session', 'attestations:submit', 'holds:raise'] as const;
 
 /** Why a set of scopes cannot be given to one principal, or null if it can. */
 export function scopeSetProblem(scopes: readonly string[]): string | null {
@@ -322,15 +325,33 @@ export async function narrowPrincipal(
 
 /** 'suspended' can be lifted back to 'active'; 'revoked' is final (the database refuses to undo it). */
 export async function setPrincipalStatus(pool: pg.Pool, principalId: string, status: 'active' | 'suspended' | 'revoked', by: string): Promise<void> {
+  const discard: string[] = [];
   await inTransaction(pool, async (c) => {
     const p = (await c.query('SELECT id, creator_id, status FROM service_principal WHERE id = $1 FOR UPDATE', [principalId])).rows[0];
     if (!p) throw new PrincipalError('not_found', 'No such principal.');
     if (p.status === status) return;
     if (p.status === 'revoked') throw new PrincipalError('conflict', 'A revoked principal cannot be changed.');
     await c.query(`UPDATE service_principal SET status = $2, revoked_at = CASE WHEN $2 = 'revoked' THEN now() ELSE NULL END, updated_at = now() WHERE id = $1`, [principalId, status]);
+    if (status !== 'active') {
+      const reason = status === 'revoked' ? 'agent_disconnected' : 'agent_paused';
+      const sessions = await c.query(
+        `SELECT id, project_id, status FROM work_session
+         WHERE requested_by_principal_id=$1 AND session_type='automated_work_session'
+         AND status IN ('requested','approved','provisioning','active','awaiting_evidence')
+         ORDER BY project_id,id FOR UPDATE`, [principalId]);
+      for (const s of sessions.rows) {
+        await c.query("UPDATE work_session SET status='closed',closed_at=now(),closed_reason=$2,provisioning_started_at=NULL WHERE id=$1",[s.id,reason]);
+        await revokeSessionCredentials(c,s,{type:'system',id:by},reason);
+        await insertEvent({project_id:s.project_id,actor_type:'system',actor_id:by,
+          action:'work_session.closed',subject_type:'work_session',subject_id:s.id,
+          payload:{reason,previous_status:s.status,principal_id:principalId}},c);
+        discard.push(s.id);
+      }
+    }
     const action = status === 'revoked' ? 'service_principal.revoked' : status === 'suspended' ? 'service_principal.suspended' : 'service_principal.reactivated';
     await recordAccountEvent(c, p.creator_id, by, action, { principal_id: principalId, from: p.status, to: status });
   });
+  discard.forEach(discardSessionFiles);
 }
 
 export async function listPrincipals(pool: pg.Pool, creatorId: string) {

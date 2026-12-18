@@ -317,6 +317,14 @@ export async function requestSession(pool: pg.Pool, principal: AuthenticatedPrin
   const ctxHash = ctx ? externalContextSha256(ctx) : null;
 
   return inTransaction(pool, async (c) => {
+    // Serialize new sessions with pause/disconnect, including a request already being scanned.
+    const requester = (await c.query(`SELECT allowed_scopes FROM service_principal
+      WHERE id=$1 AND status='active' AND (expires_at IS NULL OR expires_at>now()) FOR SHARE`,[principal.id])).rows[0];
+    if (!requester || !requester.allowed_scopes.includes('work-sessions:request'))
+      throw new SessionError(403,'This requester is no longer authorized.');
+    if (req.repository_access === 'read_and_push' && requester.allowed_scopes.includes('repositories:read-session')
+      && !requester.allowed_scopes.includes('repositories:push-session'))
+      throw new SessionError(403,'This agent can request read-only access only.');
     const repo = (await c.query('SELECT id FROM repository WHERE id = $1 AND project_id = $2', [req.repository_id, req.project_id])).rows[0];
     if (!repo) throw new SessionError(404, 'No such repository in this project.');
     // In a project with the strict protocol on and a CI registered, the gate evidence is required automatically. A request cannot name that type itself

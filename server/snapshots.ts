@@ -37,7 +37,7 @@ function retryDelayMs(attempt: number): number {
   return Math.min(60_000 * 2 ** Math.max(0, attempt - 1), 6 * 3600_000);
 }
 
-const sha256File = (file: string) =>
+export const sha256File = (file: string) =>
   new Promise<string>((resolve, reject) => {
     const h = crypto.createHash('sha256');
     fs.createReadStream(file)
