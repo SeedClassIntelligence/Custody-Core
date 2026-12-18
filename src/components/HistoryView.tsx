@@ -46,8 +46,9 @@ const VersionRow: React.FC<{
     setBusy(true);
     setError(null);
     try {
-      await restoreVersion(projectId, repositoryId, version.commit, history.head);
+      const result = await restoreVersion(projectId, repositoryId, version.commit, history.head);
       setConfirming(false);
+      if (result?.review) return onRestored("Restore waiting in Code Home → Review changes (#" + result.review.number + "). Your main version has not changed. Finish the review after tests pass.");
       onRestored(`Restored: the project now has the files it had at "${version.summary}". Nothing was deleted. To undo this, restore the version just above it in the list.`);
     } catch (e: any) {
       setError(e.code === 'head_moved' ? `${e.message}` : e.message);
@@ -106,7 +107,7 @@ const VersionRow: React.FC<{
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             <div className="space-y-1">
               <p>
-                This puts the project's files back exactly as they were at <strong>"{version.summary}"</strong> ({ago(version.at)}). Everything made since then is replaced in the current files, but <strong>nothing is deleted</strong>: it all stays in the list, and you can restore any of it later.
+                Protected repositories require a review and passing tests in Code Home. This puts the project's files back exactly as they were at <strong>"{version.summary}"</strong> ({ago(version.at)}). Everything made since then is replaced in the current files, but <strong>nothing is deleted</strong>: it all stays in the list, and you can restore any of it later.
               </p>
               {busyNow > 0 && (
                 <p>

@@ -17,6 +17,10 @@ GitHub > your profile or organization > **Settings** > **Developer settings** > 
 | **Request user authorization (OAuth) during installation** | **on**. Required: this is how Custody Core proves the person installing really has access to the installation. |
 | Setup URL | leave empty (with the option above on, GitHub uses the Callback URL) |
 | Webhook > Active | **off** (not used) |
+| Repository permissions > **Pull requests** | **Read and write** for Code Home proposals and decisions |
+| Repository permissions > **Actions** | Read-only for failed steps. Optional read and write for owner-requested retries of failed PR jobs. |
+| Repository permissions > **Checks** | **Read-only** to verify the tests on a proposed change |
+| Repository permissions > **Commit statuses** | **Read-only** to detect missing or failing checks |
 | Repository permissions > **Contents** | **Read and write** |
 | Repository permissions > **Metadata** | Read-only (always required) |
 | Repository permissions > **Administration** | **Read and write** (to put the lock on each repository and turn off forking) |

@@ -1,3 +1,4 @@
+import { codeHomeRouter } from '../../server/codeHomeRoutes';
 import { observationGrantsRouter } from '../../server/sessionObservation';
 import crypto from 'node:crypto';
 import http from 'node:http';
@@ -72,7 +73,7 @@ export async function startHarness(): Promise<Harness> {
   api.use('/projects/:id', projectExtrasRouter);
   api.use('/developer', developerRouter);
   api.use('/projects/:id/snapshots', snapshotsRouter);
-  api.use('/projects/:id/repositories', historyRouter);
+  api.use('/projects/:id/repositories', historyRouter, codeHomeRouter);
   api.use('/agents', agentsRouter);
   api.use('/projects/:id/strict-protocol', strictProtocolRouter);
   api.use('/projects/:id/gate', gateRouter);

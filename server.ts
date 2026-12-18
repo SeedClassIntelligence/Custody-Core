@@ -1,3 +1,4 @@
+import { codeHomeRouter } from './server/codeHomeRoutes';
 import { observationGrantsRouter, observationSourceRouter } from './server/sessionObservation';
 import express from 'express';
 import path from 'node:path';
@@ -149,7 +150,7 @@ const apiRouter = express.Router();
   apiRouter.use('/projects/:id', projectExtrasRouter);
   apiRouter.use('/developer', developerRouter);
   apiRouter.use('/projects/:id/snapshots', snapshotsRouter);
-  apiRouter.use('/projects/:id/repositories', historyRouter);
+  apiRouter.use('/projects/:id/repositories', historyRouter, codeHomeRouter);
   apiRouter.use('/agents', agentsRouter);
   apiRouter.use('/projects/:id/strict-protocol', strictProtocolRouter);
   apiRouter.use('/projects/:id/gate', gateRouter);

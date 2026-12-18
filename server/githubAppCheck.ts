@@ -24,6 +24,8 @@ export const REQUIRED_PERMISSIONS: Array<{ name: string; level: 'read' | 'write'
   { name: 'administration', level: 'write', why: 'to put the lock (a ruleset) on each repository and turn off forking' }
 ];
 
+// Additional capabilities used by Code Home. Existing gateway-only installations can still run.
+const reviewPermissions = {pull_requests:'write',checks:'read',statuses:'read'} as const;
 const RANK: Record<string, number> = { read: 1, write: 2, admin: 3 };
 const enough = (have: unknown, need: 'read' | 'write') => typeof have === 'string' && (RANK[have] ?? 0) >= RANK[need];
 
@@ -81,6 +83,12 @@ export async function checkGitHubApp(): Promise<Finding[]> {
   }
   if (appOk) add('pass', 'The App asks for the permissions Custody Core needs (contents write, metadata read, administration write)');
 
+  const reviewMissing = (granted:Record<string,string>) => Object.entries(reviewPermissions)
+    .filter(([name,level])=>!enough(granted?.[name],level)).map(([name,level])=>name+' '+level);
+  if(!enough(app.permissions?.actions,'write'))add('warn','Job retries are unavailable in Code Home','Actions read shows failed steps. Actions write is optional for owner-requested retries.');
+  const appMissing=reviewMissing(app.permissions);
+  if(appMissing.length)add('warn','Code Home cannot manage protected reviews yet','Missing GitHub App permissions: '+appMissing.join(', '));
+
   // 4. the installations
   let installs: any[] = [];
   try {
@@ -102,6 +110,8 @@ export async function checkGitHubApp(): Promise<Finding[]> {
       add('warn', `Installation ${who} is suspended`, 'GitHub is not letting the App act there. The organization\'s owner can unsuspend it in the organization\'s settings, under GitHub Apps.');
       continue;
     }
+    const missing=reviewMissing(i.permissions);
+    if(!appMissing.length && missing.length)add('warn','Review permissions have not been accepted for '+who,missing.join(', '));
     const short = REQUIRED_PERMISSIONS.filter((p) => enough(app.permissions?.[p.name], p.level) && !enough(i.permissions?.[p.name], p.level));
     if (short.length > 0) {
       add('warn', `Installation ${who} has not accepted: ${short.map((p) => `${p.name} ${p.level}`).join(', ')}`, 'The permission was added to the App after the organization installed it. An owner accepts it in the organization\'s settings, under GitHub Apps, Custody Core, review request. Until then, locking repositories (and anything else that needs it) is refused there.');

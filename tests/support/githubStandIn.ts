@@ -41,6 +41,10 @@ export interface RepoState {
   private: boolean;
   allow_forking: boolean;
   rulesets_allowed: boolean;
+  deleteAfterMerge?: boolean;
+  checks?: Map<string,string>;
+  unknownProtection?: string;
+  reviews?: Map<number,any>;
   rulesets: Map<number, any>;
 }
 
@@ -191,7 +195,7 @@ export async function startGitHubStandIn(): Promise<StandIn> {
     }
     return { full, state: stateOf(full) };
   };
-  const repoJson = (full: string, st: RepoState) => ({ id: 1, full_name: full, private: st.private, allow_forking: st.allow_forking, default_branch: 'main' });
+  const repoJson = (full: string, st: RepoState) => ({ id: 1, full_name: full, delete_branch_on_merge: !!st.deleteAfterMerge, private: st.private, allow_forking: st.allow_forking, default_branch: 'main' });
 
   app.get('/repos/:owner/:repo', (req, res) => {
     const a = repoAccess(req, res);
@@ -200,6 +204,7 @@ export async function startGitHubStandIn(): Promise<StandIn> {
   app.patch('/repos/:owner/:repo', (req, res) => {
     const a = repoAccess(req, res, 'administration');
     if (!a) return;
+    if (typeof req.body?.delete_branch_on_merge === 'boolean') a.state.deleteAfterMerge=req.body.delete_branch_on_merge;
     if (typeof req.body?.allow_forking === 'boolean') a.state.allow_forking = req.body.allow_forking;
     res.json(repoJson(a.full, a.state));
   });
@@ -242,6 +247,88 @@ export async function startGitHubStandIn(): Promise<StandIn> {
     res.json(ruleset);
   });
 
+
+  // Test-only GitHub REST facade over the same bare Git repository used by the session gateway.
+  app.use('/repos/:owner/:repo', (req,res,next)=>{
+    const a=repoAccess(req,res);
+    if(!a)return;
+    const dir=upstreamDir(a.full),st=a.state;
+    const run=(...args:string[])=>execFileSync('git',args,{cwd:dir,env:{...process.env,GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1'},encoding:'utf8',stdio:'pipe'}).trim();
+    const route=decodeURIComponent(req.path);
+    const rules=[...st.rulesets.values()].filter(r=>r.enforcement==='active').flatMap(r=>r.rules.map((rule:any)=>({...rule,ruleset_id:r.id})));
+    const enforced=rules.some(r=>r.type==='pull_request');
+    const head=(ref:string)=>run('rev-parse','refs/heads/'+ref);
+    const branch=(name:string)=>({name,commit:{sha:head(name)},protected:st.unknownProtection===name?undefined:name==='main'&&rules.length>0});
+    const refInfo=(ref:string)=>({ref,sha:head(ref),repo:{id:1}});
+    const pulls=st.reviews??=new Map();
+    const view=(p:any)=>({...p,head:refInfo(p.branch),base:refInfo('main'),mergeable:true,changed_files:1,user:{login:'owner'}});
+    if(route==='/collaborators')return res.json([{login:'owner',role_name:'admin',permissions:{push:true,admin:true}},{login:'guest',role_name:'read',permissions:{push:false}}]);
+    if(route==='/branches')return res.json(run('for-each-ref','--format=%(refname:short)','refs/heads').split('\n').map(branch));
+    if(route.startsWith('/branches/'))return res.json(branch(route.slice(10)));
+    if(route==='/rules/branches/main')return res.json(rules);
+    if(route.startsWith('/compare/')){
+      const [base,sha]=route.slice(9).split('...');
+      return res.json({ahead_by:Number(run('rev-list','--count',base+'..'+sha)),merge_base_commit:{sha:run('merge-base',base,sha)}});
+    }
+    if(route==='/git/refs'&&req.method==='POST'){
+      if(!req.body.ref.startsWith('refs/tags/'))return res.sendStatus(400);
+      try{run('update-ref',req.body.ref,req.body.sha,'0'.repeat(40));return res.status(201).json({});}
+      catch{return res.sendStatus(422);}
+    }
+    if(route.startsWith('/git/ref/tags/')){
+      const ref='refs/'+route.slice(9);
+      return res.json({ref,object:{type:'commit',sha:run('rev-parse',ref)}});
+    }
+    if(route.startsWith('/git/commits/')){
+      const sha=route.split('/')[3];
+      return res.json({sha,parents:run('show','-s','--format=%P',sha).split(' ').map(sha=>({sha})),tree:{sha:run('rev-parse',sha+'^{tree}')}});
+    }
+    if(route.startsWith('/actions/')){
+      const p=[...pulls.values()].find(p=>p.state==='open');
+      if(!p)return res.sendStatus(404);
+      const sha=head(p.branch);
+      if(route==='/actions/jobs/81')return res.json({run_id:80,head_sha:sha,name:'test',status:'completed',conclusion:'failure',steps:[{name:'Tests',conclusion:'failure'}]});
+      if(route==='/actions/runs/80')return res.json({event:'pull_request',head_sha:sha,head_repository:{id:1},pull_requests:[{number:p.number}]});
+      if(route==='/actions/jobs/81/rerun' && req.method==='POST'){
+        st.checks!.set(sha,'pending');
+        return res.status(201).json({});
+      }
+      return res.sendStatus(404);
+    }
+    if(route.endsWith('/status'))return res.json({total_count:0,statuses:[]});
+    if(route.endsWith('/check-runs')){
+      const state=st.checks?.get(route.split('/')[2])??'success';
+      return res.json({total_count:1,check_runs:[{details_url:'https://github.com/example/project/actions/runs/80/job/81',app:{id:15368,slug:'github-actions'},name:'test',status:state==='pending'?'in_progress':'completed',conclusion:state}]});
+    }
+    if(route==='/pulls'){
+      if(req.method==='GET')return res.json([...pulls.values()].filter(p=>p.state==='open').map(view));
+      const p={number:pulls.size+1,branch:req.body.head,state:'open',title:req.body.title,body:req.body.body};
+      pulls.set(p.number,p);
+      (st.checks??=new Map()).set(head(p.branch),'pending');
+      return res.status(201).json(view(p));
+    }
+    if(route.startsWith('/pulls/')){
+      const p=pulls.get(Number(route.split('/')[2]));
+      if(!p)return res.sendStatus(404);
+      if(route.endsWith('/files')){
+        const filename=run('diff','--name-only','main...'+p.branch).split('\n')[0];
+        return res.json([{filename,status:'modified',additions:1,deletions:1,patch:run('diff','main...'+p.branch)}]);
+      }
+      if(route.endsWith('/merge')){
+        const sha=head(p.branch),base=head('main');
+        if(p.state!=='open'||sha!==req.body.sha||run('merge-base',base,sha)!==base|| (enforced && st.checks?.get(sha)!=='success'))return res.sendStatus(409);
+        const commit=run('-c','user.name=Host','-c','user.email=host@example.org','commit-tree',sha+'^{tree}','-p',base,'-p',sha,'-m',p.title,'-m',req.body.commit_message||'Approved in Code Home');
+        run('update-ref','refs/heads/main',commit,base);
+        p.state='closed';p.merged=true;
+        if(st.deleteAfterMerge)run('update-ref','-d','refs/heads/'+p.branch,sha);
+        return res.json({sha:commit,merged:true});
+      }
+      if(req.method==='PATCH')p.state=req.body.state;
+      return res.json(view(p));
+    }
+    return next();
+  });
+
   // Real git over smart HTTP, for installation tokens only.
   app.use((req, res, next) => {
     const m = /^\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\.git\/(info\/refs|git-upload-pack|git-receive-pack)$/.exec(req.path);
@@ -260,6 +347,7 @@ export async function startGitHubStandIn(): Promise<StandIn> {
     const child = spawn('git', ['http-backend'], {
       env: {
         PATH: process.env.PATH ?? '',
+        ...([...stateOf(full).rulesets.values()].some(r=>r.enforcement==='active' && r.rules.some((v:any)=>v.type==='pull_request')) ? {GIT_CONFIG_COUNT:'1',GIT_CONFIG_KEY_0:'receive.hideRefs',GIT_CONFIG_VALUE_0:'refs/heads/main'} : {}),
         GIT_PROJECT_ROOT: root,
         GIT_HTTP_EXPORT_ALL: '1',
         PATH_INFO: `/${full}.git/${m[3]}`,
