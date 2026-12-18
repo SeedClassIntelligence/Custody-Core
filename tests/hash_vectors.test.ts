@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { computeEventHash, verifyHashChain, GENESIS_PREV_HASH, canonicalJson, canonicalJsonV2 } from '../shared/crypto';
+import { describe, it, expect, vi } from 'vitest';
+import { sha256, computeEventHash, verifyHashChain, GENESIS_PREV_HASH, canonicalJson, canonicalJsonV2 } from '../shared/crypto';
 
 /**
  * Known-answer tests. The expected hashes below are fixed literals. The version 1 value was produced
@@ -10,6 +10,17 @@ const PROJECT = '11111111-1111-1111-1111-111111111111';
 const PREV = 'ab'.repeat(32);
 
 describe('Known-answer hashes', () => {
+  it('hashes the same bytes through Web Crypto and the Node fallback', async () => {
+    const expected = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+    expect(await sha256('abc')).toBe(expected);
+    vi.stubGlobal('crypto', undefined);
+    try {
+      expect(await sha256('abc')).toBe(expected);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('version 1 (written before the database built the chain) still hashes to the value the original code produced', async () => {
     const hash = await computeEventHash({
       seq: 2, project_id: PROJECT, actor_type: 'creator', actor_id: 'actor-1', action: 'project.claimed',

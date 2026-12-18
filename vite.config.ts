@@ -8,6 +8,15 @@ export default defineConfig(() => {
     // The signed-in app is served under /app/ (the landing page is at the main address).
     base: '/app/',
     plugins: [react(), tailwindcss()],
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [{ name: 'react-runtime', test: /node_modules[\\/](?:react|react-dom|scheduler)[\\/]/ }],
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve('.'),

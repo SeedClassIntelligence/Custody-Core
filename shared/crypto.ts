@@ -75,13 +75,10 @@ export async function sha256(message: string): Promise<string> {
     return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
   }
 
-  // Node.js fallback
-  try {
-    const { createHash } = await import('node:crypto');
-    return createHash('sha256').update(message, 'utf8').digest('hex');
-  } catch (err) {
-    throw new Error('No crypto implementation available for SHA-256');
-  }
+  // Resolve the fallback only in Node. A static import would also enter the browser build.
+  const nodeCrypto = globalThis.process?.getBuiltinModule?.('crypto');
+  if (!nodeCrypto) throw new Error('No crypto implementation available for SHA-256');
+  return nodeCrypto.createHash('sha256').update(message, 'utf8').digest('hex');
 }
 
 export const GENESIS_PREV_HASH = '0000000000000000000000000000000000000000000000000000000000000000';
