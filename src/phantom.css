@@ -1,0 +1,78 @@
+*{box-sizing:border-box}
+body{margin:0;background:#f4f7f8;color:#142733;font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+.wrap{width:min(1120px,92%);margin:auto}
+header{background:white;border-bottom:1px solid #dbe4e7}
+.top,.brand,.title,.tag,h2,button,.controls,.decision,.computer,.status,.metric,.hint,.proof li,footer,.who{display:flex;align-items:center}
+.top{height:68px}
+.brand{font-size:19px;font-weight:700;letter-spacing:-.6px;gap:10px}
+.brand b{background:#103339;color:#79f6cd;display:grid;place-items:center;width:34px;height:36px;border-radius:10px}
+.crumb{margin-left:20px;border-left:1px solid #dbe4e7;padding-left:20px;color:#546877;font-size:14px}
+.tag{margin-left:auto;gap:7px;border:1px solid #badcd4;border-radius:20px;padding:5px 12px;color:#126957;background:#effbf7;font-weight:600;font-size:13px}
+.tag svg,.who svg,.proof li svg,button svg,footer svg{width:17px;height:17px;flex-shrink:0}
+.title{margin:30px 0 22px;justify-content:space-between;gap:10px}
+h1,h2,p,ul,ol{margin:0}
+h1{font-size:clamp(30px,3vw,40px);font-weight:680;letter-spacing:-1.6px;line-height:1.16}
+p{color:#576c79;margin-top:6px}
+.run,.number{font:12px/1.5 Consolas,monospace;letter-spacing:.7px;color:#627782}
+.scene{background:#0e2430;color:white;border-radius:19px;overflow:hidden;box-shadow:0 5px 14px #0927340c}
+.diagram{background:radial-gradient(ellipse at center,#174b5070,transparent 65%),radial-gradient(#85d8c41e 1px,transparent 1px);background-size:auto,17px 17px;padding:32px 4%;display:grid;align-items:center;grid-template-columns:minmax(240px,1fr) .65fr 122px .65fr minmax(240px,1fr)}
+.computer{position:relative;background:#193743;border:1px solid #365865;border-radius:14px;padding:20px;gap:16px;flex-wrap:wrap}
+.machine{display:grid;place-items:center;height:58px;width:58px;border-radius:14px;background:#244957;color:#def4f6}
+.deviceName{font-size:21px;font-weight:650;letter-spacing:-.5px}
+.account,.calls{color:#bcd0d8;font-size:14px}
+.status{gap:5px;font-size:12px;color:#84f4d3;font-weight:650;margin-top:6px}
+.waiting .status{color:#ffcf80}
+.off .status,.off .machine,.cut .left{color:#ffa8a6}
+.off{border-color:#a7676c}
+.off .machine{background:#503740}
+.calls{width:100%;border-top:1px solid #ffffff1c;padding-top:10px;font-size:13px}
+.calls b{color:white}
+.center{text-align:center;font-size:13px;font-weight:650;letter-spacing:.2px}
+.center div{margin:0 auto 16px;display:grid;place-items:center;border-radius:50%;width:74px;height:74px;background:#163e40;color:#7af4ca;box-shadow:0 0 0 1px #48b99f,0 0 0 8px #4ecfaf14,0 0 0 18px #4ecfaf09}
+.link{color:#72e8c8;display:flex;align-items:center;gap:6px;margin-bottom:30px}
+.link:before,.link:after{content:"";flex:1;border-top:2px dotted currentColor;opacity:.6}
+.link svg{width:20px}
+.cut .left:before,.cut .left:after{opacity:.25}
+.decision{justify-content:space-between;gap:20px;padding:22px 4%;background:#132e3b;border-top:1px solid #33505c}
+h2{font-size:18px;line-height:1.3;letter-spacing:-.35px;gap:10px;font-weight:650}
+.decision p{font-size:14px;color:#c6d7df}
+.controls{gap:10px;flex-shrink:0}
+button{cursor:pointer;font:inherit;font-size:14px;font-weight:650;gap:8px;border:1px solid transparent;border-radius:9px;padding:11px 16px;justify-content:center;color:inherit;background:#e3f3ef}
+button:hover{filter:brightness(.94)}
+button:disabled{opacity:.62;cursor:wait}
+.kill{background:#ff9b95;color:#48181a}
+.keep{background:#213e4a;border-color:#53707c}
+.replay{background:#8df3d2;color:#0f3b32}
+.details{display:grid;grid-template-columns:1.8fr 1fr;gap:18px;margin-top:20px;align-items:start}
+.panel{min-width:0;background:white;border:1px solid #d9e3e6;box-shadow:0 3px 5px #0c273604;border-radius:16px;padding:22px 24px}
+h2 svg{width:21px;color:#16836e}
+.count{margin-left:auto;font-weight:500;color:#647680;font-size:13px;letter-spacing:0}
+ol,ul{padding:0;list-style:none}
+ol{margin-top:17px}
+ol li{display:grid;grid-template-columns:26px 100px 1fr auto;align-items:center;gap:8px;font-size:14px;padding:12px 0;border-top:1px solid #e7edef}
+ol li:last-child{padding-bottom:0}
+.who{gap:7px;font-weight:600}
+.who svg{color:#637a86}
+.event{color:#415662}
+.outcome{text-transform:capitalize;font-size:12px;font-weight:650;border-radius:7px;padding:4px 9px;background:#e6f7ef;color:#14664f}
+.blocked,.revoked{color:#ab3236;background:#ffeceb}
+.pending{background:#fff2d7;color:#8d5606}
+.renewed,.kept{background:#e8f1fa;color:#345c93}
+.hint{margin-top:18px;background:#f2f6f8;padding:14px;color:#456071;font-size:14px;gap:10px;border-radius:9px}
+.metric{gap:14px;padding:12px 0 4px;color:#176654;font-size:14px;font-weight:600;line-height:1.3}
+.metric strong{font-size:56px;letter-spacing:-2px;line-height:1.15}
+.proof p,.proof ul,footer{font-size:13px;line-height:1.55}
+.proof ul{margin:14px 0;display:grid;gap:5px}
+.proof li{gap:8px}
+.proof li svg{color:#0e846c}
+.proof button{width:100%;padding:9px 12px;color:#116350}
+.inspect{justify-content:space-between}
+.download{margin-top:7px;background:white;border-color:#d8e2e6}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:345px;overflow:auto;padding:12px;background:#0e2430;color:#e3f2f3;border-radius:9px;font:12px/1.5 Consolas,monospace}
+footer{gap:8px;margin:18px 0 35px;color:#5e717b;align-items:flex-start}
+.spin{animation:rotate 2s linear infinite}
+@keyframes rotate{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+@media(max-width:1020px){.details{grid-template-columns:1.6fr 1fr}.decision{align-items:flex-start;flex-direction:column}.panel{padding:18px}ol li{grid-template-columns:20px 1fr auto}.event{grid-column:2/4;grid-row:2}.computer{padding:15px;gap:12px}}
+@media(max-width:800px){.details{grid-template-columns:1fr}.diagram{grid-template-columns:1fr 1fr;gap:12px;padding:20px}.link,.run,.crumb{display:none}.center{display:none}.account,.calls{font-size:12px}.computer{min-width:0}.title{margin:20px 0}.controls{flex-wrap:wrap}.tag{padding:5px 8px;font-size:11px}.brand{font-size:17px}.machine{width:42px;height:42px}.machine svg{width:26px}.deviceName{font-size:18px}.decision{padding:20px}.wrap{width:94%}}
+@media(max-width:500px){.diagram{padding:12px;gap:8px}.computer{padding:12px;align-content:start;height:100%}.deviceCopy{width:100%}.controls,.controls button{width:100%}.decision{gap:14px;padding:16px}.title p{font-size:14px}.account{overflow-wrap:anywhere}.panel{padding:15px}h2{font-size:17px}.top{height:60px}}
