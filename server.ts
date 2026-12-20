@@ -34,6 +34,7 @@ import { githubConfig } from './server/github';
 import { projectExtrasRouter } from './server/doors';
 import { historyRouter } from './server/history';
 import { agentsRouter } from './server/agents';
+import { isolatedRouter, isolatedConnector } from './server/isolated';
 import { teamRouter, workspaceGate } from './server/workspace';
 import { listProjects } from './server/projectList';
 import { strictProtocolRouter } from './server/strictProtocol';
@@ -77,6 +78,7 @@ app.use('/git', gatewayRouter);
 // Where GitHub sends the browser back after the App is installed.
 app.use('/github', githubCallbackRouter);
 app.use(express.json());
+app.post('/api/isolated-connector', machineSignInFailures, isolatedConnector);
 
 // --- API Routes (/api/v1/*) ---
 const apiRouter = express.Router();
@@ -152,6 +154,7 @@ const apiRouter = express.Router();
   apiRouter.use('/projects/:id/snapshots', snapshotsRouter);
   apiRouter.use('/projects/:id/repositories', historyRouter, codeHomeRouter);
   apiRouter.use('/agents', agentsRouter);
+  apiRouter.use('/projects/:id/isolated', isolatedRouter);
   apiRouter.use('/projects/:id/strict-protocol', strictProtocolRouter);
   apiRouter.use('/projects/:id/gate', gateRouter);
   apiRouter.use('/usage', usageRouter);

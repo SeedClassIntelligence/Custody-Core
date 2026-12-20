@@ -6,9 +6,11 @@ import { fileURLToPath } from 'node:url';
 
 export class Gate {
   wire = [];
-  constructor() {
+  constructor(mode = 'simulation') {
     const file = fileURLToPath(new URL('./gate.mjs', import.meta.url));
-    this.child = spawn(process.execPath, ['--permission', '--allow-fs-read='+file, file], {
+    const args = ['--permission', '--allow-fs-read='+file, file];
+    if (mode === 'google-project-read') args.push('--google-project-read');
+    this.child = spawn(process.execPath, args, {
       env: {}, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true
     });
     this.lines = createInterface({ input: this.child.stdout })[Symbol.asyncIterator]();

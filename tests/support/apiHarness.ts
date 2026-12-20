@@ -12,6 +12,7 @@ import { developerRouter } from '../../server/developerRoutes';
 import { snapshotsRouter } from '../../server/snapshotRoutes';
 import { historyRouter } from '../../server/history';
 import { agentsRouter } from '../../server/agents';
+import { isolatedRouter, isolatedConnector } from '../../server/isolated';
 import { strictProtocolRouter } from '../../server/strictProtocol';
 import { gateRouter } from '../../server/gateEvidence';
 import { usageRouter } from '../../server/quotas';
@@ -47,6 +48,7 @@ export async function startHarness(): Promise<Harness> {
   app.use('/git', gatewayRouter);
   app.use('/github', githubCallbackRouter);
   app.use(express.json());
+  app.post('/api/isolated-connector', isolatedConnector);
   const api = express.Router();
   // The real login resolution (server/workspace.ts), after a stand-in for the parts that need Supabase (the session and the authenticator code).
   api.use(async (req, res, next) => {
@@ -75,6 +77,7 @@ export async function startHarness(): Promise<Harness> {
   api.use('/projects/:id/snapshots', snapshotsRouter);
   api.use('/projects/:id/repositories', historyRouter, codeHomeRouter);
   api.use('/agents', agentsRouter);
+  api.use('/projects/:id/isolated', isolatedRouter);
   api.use('/projects/:id/strict-protocol', strictProtocolRouter);
   api.use('/projects/:id/gate', gateRouter);
   api.use('/usage', usageRouter);

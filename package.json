@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "tsx server.ts",
     "demo:phantom": "node --experimental-strip-types scripts/phantom/server.ts",
+    "phantom:google": "node scripts/phantom/google/pilot.mjs",
+    "phantom:connector": "node scripts/phantom/google/connector.mjs",
     "start": "NODE_ENV=production tsx server.ts",
     "build": "vite build && node scripts/build-offline-recovery.mjs",
     "migrate": "tsx server/migrate.ts",

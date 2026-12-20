@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Bot, Copy, Check, Download, AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
 import { Project } from '../types/custody';
+import { IsolatedPanel } from './IsolatedPanel';
 import { Agent, connectAgent, changeAgent, fetchAgent, fetchAgents, AgentRecord, fetchAgentRecord } from '../utils/agentsApi';
 import { agentBrief, agentFile, makeAgentKey } from '../utils/agentKey';
 
@@ -343,6 +344,7 @@ export const AgentsView: React.FC<{ project: Project; owner?: boolean }> = ({ pr
         </button>
       </div>
       {error && <div className="text-xs text-rose-300 bg-rose-950/40 border border-rose-900 rounded p-3" role="alert">{error}</div>}
+      {owner && <IsolatedPanel key={project.id} project={project.id} />}
       {agents && agents.length === 0 && <p className="text-xs text-zinc-500 bg-zinc-950 border border-zinc-800 rounded-xl p-6 text-center">No agents are connected to this project.</p>}
       <ul className="space-y-2">{agents?.map((a) => <AgentRow key={a.id} agent={a} onChanged={load} />)}</ul>
       {wizard && (
