@@ -1,0 +1,17 @@
+.iso{color:#e8ecf6;background:#101118;border:1px solid #323442;border-radius:18px;overflow:hidden;font:14px/1.45 system-ui,sans-serif}
+.iso *{box-sizing:border-box}.iso h3,.iso h4,.iso p,.iso ol{margin:0}.iso h3{font-size:18px;font-weight:650;letter-spacing:-.4px}
+.iso-head,.iso-action,.iso-history li,.iso-history h4,.iso button,.iso-grid span{display:flex;align-items:center;gap:10px}
+.iso-head{padding:19px 22px;gap:14px}.iso-mark{display:grid;place-items:center;color:#a6b3ff;background:#202440;border:1px solid #414774;width:42px;height:42px;border-radius:12px}
+.iso-role{margin-left:auto;color:#b9bfff;font-size:12px}.iso p,.iso-grid span,.iso small{font-size:13px;color:#a9afc1}.iso-note{padding:0 22px 18px}
+.iso-grid{display:grid;grid-template-columns:1fr 1.3fr 1.2fr;gap:1px;background:#2c3040;border-block:1px solid #2c3040}
+.iso-grid>div{background:#151822;padding:17px 21px;min-width:0}.iso-grid b{display:block;font-size:17px;margin:7px 0 1px;font-weight:620}
+.iso-grid small{font-size:12px;overflow-wrap:anywhere}.iso-live,.iso-history svg{color:#65dec1}.iso .iso-killed{color:#ff989d}
+.iso-action{justify-content:space-between;padding:17px 22px;gap:24px}.iso-action p{max-width:470px}
+.iso button{cursor:pointer;justify-content:center;padding:11px 16px;border-radius:10px;font-size:14px;font-weight:650;flex-shrink:0;border:0}
+.iso-start{background:#b0b6ff;color:#111333}.iso-stop{background:#ff9199;color:#420b12}.iso button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.iso button:hover{filter:brightness(1.12)}.iso button:disabled{opacity:.65;cursor:wait}
+.iso-history{padding:15px 22px;border-top:1px solid #2c3040}.iso-history h4{font-size:14px;font-weight:600;margin-bottom:8px}
+.iso-history ol{padding:0}.iso-history li{padding:6px 0;font-size:13px}.iso-history svg{flex-shrink:0}
+.iso time,.iso-history small{margin-left:auto;color:#a4acc2;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:400}
+.iso-alert{background:#421c28;padding:14px 22px;color:#ffc5c9}.iso-alert button{display:inline;background:none;color:inherit;text-decoration:underline}
+@media(max-width:720px){.iso-grid{grid-template-columns:1fr}.iso-grid>div{display:grid;grid-template-columns:1fr 1fr;align-items:center;padding:10px 16px}.iso-grid b{margin:0;text-align:right;font-size:15px}.iso-grid small{grid-column:1/-1;text-align:right}.iso-action{flex-direction:column;align-items:stretch;gap:12px;padding:16px}.iso-role{display:none}.iso-history,.iso-head{padding:16px}}

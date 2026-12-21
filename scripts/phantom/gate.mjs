@@ -1,17 +1,41 @@
-// Local demonstration only. All communication with the owner simulator is JSON lines.
+// Local policy process. The simulation and the Google pilot have separate bindings.
 // This process knows no provider, has no provider client and receives no credential store.
 import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
 
-const bindings = new Map([['Laptop', 'Studio'], ['Desktop', 'Business']]);
+const google = process.argv[2] === '--google-project-read';
+const environment = Object.keys(process.env).sort();
+if (google) {
+  const system = new Set(process.platform === 'win32' ? [
+    'HOMEDRIVE','HOMEPATH','LOGONSERVER','PATH','SYSTEMDRIVE','SYSTEMROOT',
+    'TEMP','USERDOMAIN','USERNAME','USERPROFILE','WINDIR'
+  ] : []);
+  if (environment.some(k => !system.has(k.toUpperCase()))) process.exit(2);
+}
+const bindings = google
+  ? new Map([['A', 'google-project'], ['B', 'google-project']])
+  : new Map([['Laptop', 'Studio'], ['Desktop', 'Business']]);
 const grants = new Map();
 const seen = new Set();
 const audit = [];
-function decide({ action, device, account, grant, request }) {
+function decide({ action, device, account, grant, request, operation, project }) {
+  if (google && (operation !== 'resourcemanager.projects.get' || project !== 'custody-core'))
+    return { result: 'outside scope' };
+  if (google && action === 'boundary') return {
+    systemVariableNames: environment,
+    googleConfigReadable: process.permission.has('fs.read', process.platform === 'win32'
+      ? join(process.env.USERPROFILE, 'AppData', 'Roaming', 'gcloud', 'credentials.db')
+      : '/.config/gcloud/credentials.db'),
+    canLaunchProcesses: process.permission.has('child'),
+    unrestrictedRead: process.permission.has('fs.read'),
+    canWriteFiles: process.permission.has('fs.write')
+  };
   if (action === 'inspect') return { audit, grants: [...grants.values()] };
   if (!bindings.has(device) || bindings.get(device) !== account) return { result: 'wrong account' };
   if (action === 'issue') {
-    const id = 'demo-' + randomUUID();
+    if (google && [...grants.values()].some(g => g.device === device)) return { result: 'already issued' };
+    const id = (google ? 'pilot-' : 'demo-') + randomUUID();
     grants.set(id, { id, device, account, revoked: false, expires: Date.now() + 600_000 });
     return { result: 'issued', grant: id };
   }

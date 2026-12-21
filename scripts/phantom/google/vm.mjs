@@ -1,0 +1,10 @@
+import {mailbox} from './mailbox.mjs';
+import {exerciseWorker} from './exercise-worker.mjs';
+import {readProject} from './owner.mjs';
+import {writeFile} from 'node:fs/promises';
+const {machine,transport,dir}=await mailbox(process.argv[2]);
+const report=await exerciseWorker(transport,readProject);
+if (!report.workerReported.root) throw Error('Guest did not run the privileged test');
+await writeFile(dir+'/report.json',JSON.stringify({...report,machine},null,2)+'\n',{flag:'wx',mode:0o600});
+console.table(report.events);
+console.log(machine,report.workerReported);
