@@ -63,56 +63,126 @@ function ErrorLine({ message }: { message: string | null }) {
  */
 export function AuthGate({ children }: { children: (auth: AuthInfo) => React.ReactNode }) {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
-  const resolving = useRef(false);
-
+  const recheck = useRef<(manual?: boolean) => void>(() => {});
+  const resolve = useCallback(() => recheck.current(true), []);
   const signOut = useCallback(async () => {
     await supabase?.auth.signOut();
   }, []);
 
-  const resolve = useCallback(async () => {
-    if (!supabase || resolving.current) return;
-    resolving.current = true;
-    try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const session = sessionData.session;
-      if (!session) return setPhase({ kind: 'signed_out' });
-
-      const statusRes = await authFetch('/api/v1/mfa/status');
-      const status = await readJson(statusRes);
-      if (!statusRes.ok) return setPhase({ kind: 'error', message: status.error ?? `The server answered ${statusRes.status}.` });
-      if (status.verified) return setPhase({ kind: 'ready', email: session.user.email ?? '' });
-      if (status.enrolled) return setPhase({ kind: 'challenge', lockedUntil: status.locked_until ?? null });
-      if (status.needs_reset) {
-        return setPhase({
-          kind: 'error',
-          message: 'This account has an authenticator from the previous sign-in system. For your safety it must be reset by the operator before you set up a new one.'
-        });
-      }
-
-      // No authenticator yet: start setting one up (the server replaces any half-finished setup).
-      // Whoever holds the password at this moment becomes the owner of the authenticator, which is why
-      // the project must require confirmed email addresses (docs/LOGIN_SETUP.md).
-      const enrollRes = await authFetch('/api/v1/mfa/enroll', { method: 'POST' });
-      const enrolled = await readJson(enrollRes);
-      if (enrollRes.status === 409 && enrolled.required === 'operator_reset') return setPhase({ kind: 'error', message: enrolled.error });
-      if (enrollRes.status === 409) return setPhase({ kind: 'challenge', lockedUntil: null });
-      if (!enrollRes.ok) return setPhase({ kind: 'error', message: enrolled.error ?? `The server answered ${enrollRes.status}.` });
-      setPhase({ kind: 'enroll', otpauthUri: enrolled.otpauth_uri, secret: enrolled.secret });
-    } finally {
-      resolving.current = false;
-    }
-  }, []);
-
   useEffect(() => {
     if (!supabase) return setPhase({ kind: 'not_configured' });
-    void resolve();
-    const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_OUT') return setPhase({ kind: 'signed_out' });
-      if (event === 'TOKEN_REFRESHED') return;
-      void resolve();
+    const client = supabase;
+    let timer: number | undefined;
+    let disposed = false;
+    let generation = 0;
+    let busy = false;
+    let queued = false;
+    let manual = false;
+    let userId: string | undefined;
+    let enrolling = false;
+
+    // Defer Supabase calls until the auth callback returns. Keep one pending
+    // check so a change during an older request cannot be lost.
+    function schedule(requested = false) {
+      if (disposed) return;
+      manual ||= requested;
+      if (busy) { queued = true; return; }
+      if (timer === undefined) timer = window.setTimeout(check, 0);
+    }
+    async function check() {
+      timer = undefined;
+      const ticket = generation;
+      const current = () => !disposed && ticket === generation;
+      const show = (next: Phase) => {
+        if (!current()) return;
+        enrolling = next.kind === 'enroll';
+        setPhase(next);
+      };
+      const requested = manual;
+      manual = false;
+      busy = true;
+      try {
+        const { data, error } = await client.auth.getSession();
+        if (!current()) return;
+        if (error) throw error;
+        const session = data.session;
+        if (!session) {
+          userId = undefined;
+          return show({ kind: 'signed_out', notice: requested
+            ? 'This browser has no saved sign-in for this site. Use the browser profile where you signed in.'
+            : undefined });
+        }
+        if (userId !== session.user.id) {
+          userId = session.user.id;
+          enrolling = false;
+          show({ kind: 'loading' });
+        }
+        const statusRes = await authFetch('/api/v1/mfa/status', { cache: 'no-store', signal: AbortSignal.timeout(12000) });
+        const status = await readJson(statusRes);
+        if (!current()) return;
+        if (statusRes.status === 401) return show({ kind: 'signed_out', notice: 'Your saved sign-in is no longer valid.' });
+        if (!statusRes.ok && enrolling && statusRes.status >= 500) return;
+        if (!statusRes.ok) return show({ kind: 'error', message: status.error ?? `The server answered ${statusRes.status}.` });
+        if (status.verified === true) {
+          return show({ kind: 'ready', email: session.user.email ?? '' });
+        }
+        if (status.enrolled === true) {
+          return show({ kind: 'challenge', lockedUntil: status.locked_until ?? null });
+        }
+        if (status.needs_reset) {
+          return show({ kind: 'error', message: 'This account has an authenticator from the previous sign-in system. For your safety it must be reset by the operator before you set up a new one.' });
+        }
+        if (status.verified !== false || status.enrolled !== false || status.needs_reset !== false) throw Error();
+        // Returning from the authenticator app must not replace a displayed QR code.
+        if (enrolling) return;
+        const enrollRes = await authFetch('/api/v1/mfa/enroll', { method: 'POST', signal: AbortSignal.timeout(12000) });
+        const enrolled = await readJson(enrollRes);
+        if (!current()) return;
+        if (enrollRes.status === 409 && enrolled.required === 'operator_reset') return show({ kind: 'error', message: enrolled.error });
+        if (enrollRes.status === 409) return show({ kind: 'challenge', lockedUntil: null });
+        if (!enrollRes.ok) return show({ kind: 'error', message: enrolled.error ?? `The server answered ${enrollRes.status}.` });
+        show({ kind: 'enroll', otpauthUri: enrolled.otpauth_uri, secret: enrolled.secret });
+      } catch {
+        if (current() && !enrolling) show({ kind: 'error', message: 'Could not check your saved sign-in. Check your connection and try again.' });
+      } finally {
+        busy = false;
+        if (queued) { queued = false; schedule(); }
+      }
+    }
+    recheck.current = schedule;
+    const resume = () => { if (!document.hidden) schedule(); };
+    const { data } = client.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') {
+        generation++;
+        window.clearTimeout(timer);
+        timer = undefined;
+        userId = undefined;
+        queued = manual = enrolling = false;
+        setPhase({ kind: 'signed_out' });
+        return;
+      }
+      if (session && userId && userId !== session.user.id) {
+        generation++;
+        enrolling = false;
+        setPhase({ kind: 'loading' });
+      }
+      schedule();
     });
-    return () => data.subscription.unsubscribe();
-  }, [resolve]);
+    schedule();
+    window.addEventListener('focus', resume);
+    window.addEventListener('pageshow', resume);
+    window.addEventListener('online', resume);
+    document.addEventListener('visibilitychange', resume);
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+      data.subscription.unsubscribe();
+      window.removeEventListener('focus', resume);
+      window.removeEventListener('pageshow', resume);
+      window.removeEventListener('online', resume);
+      document.removeEventListener('visibilitychange', resume);
+    };
+  }, []);
 
   if (phase.kind === 'loading') {
     return (
@@ -159,7 +229,7 @@ function SignInForm({ notice, onDone }: { notice?: string; onDone: () => void })
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(notice ?? null);
+  const [info, setInfo] = useState<string | null>(null);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -205,12 +275,15 @@ function SignInForm({ notice, onDone }: { notice?: string; onDone: () => void })
           />
         </label>
         <ErrorLine message={error} />
-        {info && <div className="bg-indigo-950/40 border border-indigo-800 p-3 rounded-lg text-xs text-indigo-200">{info}</div>}
+        {(info || notice) && <div role="status" className="bg-indigo-950/40 border border-indigo-800 p-3 rounded-lg text-xs text-indigo-200">{info || notice}</div>}
         <button className={button} disabled={busy} type="submit">
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4" />}
           {mode === 'sign_in' ? 'Sign in' : 'Create account'}
         </button>
       </form>
+      {mode === 'sign_in' && <button type="button" className="block text-xs text-indigo-300 hover:text-indigo-200" disabled={busy} onClick={onDone}>
+        Check for a saved sign-in
+      </button>}
       <button
         type="button"
         className="text-xs text-indigo-400 hover:text-indigo-300"
