@@ -7,6 +7,7 @@ import {AuthGate} from '../src/auth/AuthGate';
 const mock=vi.hoisted(()=>({getSession:vi.fn(),fetch:vi.fn(),subscribe:vi.fn()}));
 vi.mock('../src/auth/supabase',()=>({
   supabase:{auth:{getSession:mock.getSession,onAuthStateChange:mock.subscribe}},
+  initialLink:()=>null,recoveryUser:null,
   authFetch:mock.fetch
 }));
 const saved={user:{id:'test-owner',email:'owner@example.test'},access_token:'local-fixture'};

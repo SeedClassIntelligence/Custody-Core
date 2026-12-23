@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { getDbPool } from './db';
+import { validProof } from './accountProof';
 import { applyActor, resolveActor } from './workspace';
 
 /**
@@ -119,7 +120,7 @@ export async function requireSecondFactor(_req: Request, res: Response, next: Ne
   if (!db) return res.status(503).json({ error: 'Database not connected.' });
 
   try {
-    const passed = await db.query('SELECT 1 FROM mfa_session WHERE session_id = $1 AND identity_id = $2', [session.sessionId, session.userId]);
+    const passed = await db.query(validProof, [session.sessionId, session.userId]);
     if (passed.rowCount !== 1) {
       return res.status(403).json({
         error: 'Enter the code from your authenticator app.',

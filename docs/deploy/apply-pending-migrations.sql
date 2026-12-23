@@ -2637,6 +2637,61 @@ END
 $apply28$;
 
 -- ---------------------------------------------------------------------------
+-- 031_account_access.sql  (skipped if it is already recorded in schema_migrations)
+-- ---------------------------------------------------------------------------
+DO $apply29$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version = '031_account_access.sql') THEN
+    EXECUTE $mig$
+-- The existing verified authenticator is the root of every additional method.
+-- Retiring that factor invalidates dependent proofs, challenges and sign-ins.
+CREATE TABLE account_access_method (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  factor_id uuid NOT NULL REFERENCES mfa_factor(id),
+  kind text NOT NULL CHECK(kind IN ('passkey','device','backup')),
+  label text NOT NULL CHECK(length(label) BETWEEN 1 AND 64),
+  identifier text NOT NULL UNIQUE,
+  public_key bytea,
+  counter bigint NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz,
+  used_at timestamptz,
+  revoked_at timestamptz,
+  CHECK ((kind='passkey')=(public_key IS NOT NULL)),
+  CHECK ((kind='device')=(expires_at IS NOT NULL))
+);
+CREATE INDEX account_access_factor ON account_access_method(factor_id,kind);
+CREATE TABLE account_challenge (
+  session_id text PRIMARY KEY,
+  factor_id uuid NOT NULL REFERENCES mfa_factor(id),
+  purpose text NOT NULL CHECK(purpose IN ('register','verify')),
+  challenge text NOT NULL,
+  expires_at timestamptz NOT NULL
+);
+CREATE TABLE account_access_proof (
+  session_id text NOT NULL,
+  method_id uuid NOT NULL REFERENCES account_access_method(id),
+  verified_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY(session_id, method_id)
+);
+CREATE TABLE account_recovery_report (session_id text PRIMARY KEY);
+ALTER TABLE account_recovery_report ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON account_recovery_report FROM PUBLIC;
+ALTER TABLE account_access_method ENABLE ROW LEVEL SECURITY;
+ALTER TABLE account_challenge ENABLE ROW LEVEL SECURITY;
+ALTER TABLE account_access_proof ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON account_access_method, account_challenge, account_access_proof FROM PUBLIC;
+
+$mig$;
+    INSERT INTO schema_migrations (version) VALUES ('031_account_access.sql');
+    RAISE NOTICE 'applied 031_account_access.sql';
+  ELSE
+    RAISE NOTICE 'skipped 031_account_access.sql (already applied)';
+  END IF;
+END
+$apply29$;
+
+-- ---------------------------------------------------------------------------
 -- server/roles.sql  (the custody_app grants; safe to repeat)
 -- ---------------------------------------------------------------------------
 -- Custody Core Restricted Database Role: custody_app
@@ -2669,7 +2724,9 @@ GRANT EXECUTE ON FUNCTION append_event(uuid, text, text, text, text, text, jsonb
 -- Second factor (migration 005): attempts are a record, so the app may add and read them but never change them.
 -- Account events, like project events, are written only through append_account_event().
 REVOKE UPDATE, DELETE, TRUNCATE ON TABLE mfa_attempt FROM custody_app;
-REVOKE UPDATE, DELETE, TRUNCATE ON TABLE mfa_session FROM custody_app;
+REVOKE UPDATE, DELETE, TRUNCATE ON TABLE mfa_session, account_access_proof FROM custody_app;
+REVOKE UPDATE ON account_access_method FROM custody_app;
+GRANT UPDATE(counter,used_at,revoked_at) ON account_access_method TO custody_app;
 REVOKE DELETE, TRUNCATE ON TABLE mfa_factor FROM custody_app;
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE account_event FROM custody_app;
 -- Only the operator clears a reset requirement.
