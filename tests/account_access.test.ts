@@ -10,6 +10,7 @@ import { assertPoolTargetsTestDb } from './support/safety';
 describe('Account recovery after primary identity verification', () => {
   const owner = randomUUID(),
     other = randomUUID(),
+    limited = randomUUID(),
     root = randomUUID();
   const db = getAdminPool()!;
   let server: Server, base: string;
@@ -18,7 +19,7 @@ describe('Account recovery after primary identity verification', () => {
     await assertPoolTargetsTestDb(db);
     const r = await runMigrations();
     expect(r.success, r.message).toBe(true);
-    for (const id of [owner, other]) {
+    for (const id of [owner, other, limited]) {
       const factor = (
         await db.query(
           "INSERT INTO mfa_factor(identity_id,secret_ciphertext,status) VALUES($1,'fixture','verified') RETURNING id",
@@ -112,6 +113,18 @@ describe('Account recovery after primary identity verification', () => {
     expect((await post('register', { response: {} }, randomUUID())).status).toBe(403);
     expect((await post('register', { response: {} })).status).toBe(403);
     expect((await post('register', { response: {} })).data.error).toMatch(/expired/);
+  });
+  it('limits repeated invalid recovery codes across sessions without locking other users', async () => {
+    for (let i = 0; i < 5; i++)
+      expect((await post('backup', { code: 'invalid' }, randomUUID(), limited)).status).toBe(403);
+    expect((await post('backup', { code: 'invalid' }, randomUUID(), limited)).status).toBe(429);
+    const { data } = await post('codes');
+    const session = randomUUID();
+    expect((await post('backup', { code: data.codes[0] }, session)).status).toBe(200);
+    await db.query("UPDATE account_access_proof SET verified_at=now()-interval '31 minutes' WHERE session_id=$1", [
+      session
+    ]);
+    expect(await passed(session)).toBe(false);
   });
   it('does not grant a session on a password reset report', async () => {
     const session = randomUUID();
