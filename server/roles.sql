@@ -28,7 +28,9 @@ GRANT EXECUTE ON FUNCTION append_event(uuid, text, text, text, text, text, jsonb
 -- Second factor (migration 005): attempts are a record, so the app may add and read them but never change them.
 -- Account events, like project events, are written only through append_account_event().
 REVOKE UPDATE, DELETE, TRUNCATE ON TABLE mfa_attempt FROM custody_app;
-REVOKE UPDATE, DELETE, TRUNCATE ON TABLE mfa_session FROM custody_app;
+REVOKE UPDATE, DELETE, TRUNCATE ON TABLE mfa_session, account_access_proof FROM custody_app;
+REVOKE UPDATE ON account_access_method FROM custody_app;
+GRANT UPDATE(counter,used_at,revoked_at) ON account_access_method TO custody_app;
 REVOKE DELETE, TRUNCATE ON TABLE mfa_factor FROM custody_app;
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE account_event FROM custody_app;
 -- Only the operator clears a reset requirement.

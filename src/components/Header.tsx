@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { AccountSecurity } from '../auth/AccountSecurity';
 import {
   Shield,
   Key,
@@ -242,6 +243,7 @@ export const Header: React.FC<HeaderProps> = ({
             Setup Guide
           </button>
 
+          <AccountSecurity />
           <span className="hidden lg:inline text-xs text-zinc-400 max-w-[14rem] truncate" title={userEmail}>
             {userEmail}
           </span>

@@ -1,6 +1,8 @@
 import express from 'express';
 import type pg from 'pg';
 import { getDbPool } from './db';
+import { accessRouter } from './accountAccess';
+import { validProof } from './accountProof';
 import { authenticateSession, sessionOf } from './auth';
 import { randomUUID } from 'node:crypto';
 import { matchingStep, newSecret, otpauthUri, base32Decode } from './totp';
@@ -27,6 +29,7 @@ export const LOCK_MINUTES = 15;
 
 export const mfaRouter = express.Router();
 mfaRouter.use(authenticateSession);
+mfaRouter.use('/access', accessRouter);
 
 function pool(res: express.Response): pg.Pool | null {
   const db = getDbPool();
@@ -58,7 +61,7 @@ mfaRouter.get('/status', async (_req, res) => {
          FROM mfa_factor WHERE identity_id = $1 AND status = 'verified'`,
       [session.userId]
     );
-    const passed = await db.query('SELECT 1 FROM mfa_session WHERE session_id = $1 AND identity_id = $2', [session.sessionId, session.userId]);
+    const passed = await db.query(validProof, [session.sessionId, session.userId]);
     const lockedUntil = factor.rows[0]?.locked_until ? new Date(factor.rows[0].locked_until).toISOString() : null;
     res.json({
       enrolled: factor.rowCount === 1,

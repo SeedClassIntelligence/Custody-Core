@@ -202,7 +202,12 @@ export async function runMigrations(): Promise<{ success: boolean; message: stri
       // roles.sql creates custody_app without a password; the one in APP_DB_PASSWORD is set (or rotated) here,
       // so it never has to be written into a file.
       const appPassword = getAppDbPassword();
-      if (appPassword && !process.env.APP_DATABASE_URL) {
+      if (appPassword && !process.env.APP_DATABASE_URL && process.env.CUSTODY_DB_ROLE_PROVISIONED === '1') {
+        // On managed deployments, validate the existing role. Changing its verifier on every
+        // cold start can break other instances using the same connection pool.
+        const test = await getDbPool()!.query("SELECT current_user = 'custody_app' AS restricted");
+        if (!test.rows[0]?.restricted) throw new Error('Wrong database role');
+      } else if (appPassword && !process.env.APP_DATABASE_URL) {
         // Sent as a SCRAM verifier, not the password itself, so a database that logs DDL never logs the secret.
         await client.query(`ALTER ROLE custody_app WITH LOGIN PASSWORD ${client.escapeLiteral(scramVerifier(appPassword))}`);
       }
